@@ -46,6 +46,16 @@ data class InsuranceDetails(
     val validUntil: LocalDate? = null,
 )
 
+/**
+ * Whether Form 20 asks for [field]: electric vehicles have no engine displacement, and only a
+ * hypothecated vehicle has a financier.
+ */
+fun Form20.applies(field: Form20Field): Boolean = when (field) {
+    Form20Field.CubicCapacity -> vehicle.fuelType != FuelType.Electric
+    Form20Field.FinancierName -> finance.isHypothecated
+    else -> true
+}
+
 /** Trims every text field and uppercases chassis and engine numbers. */
 fun Form20.normalized(): Form20 = copy(
     owner = owner.copy(

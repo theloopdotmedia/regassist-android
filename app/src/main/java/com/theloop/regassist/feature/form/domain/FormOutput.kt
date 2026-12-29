@@ -27,7 +27,7 @@ val VahanEntryOrder: List<Form20Field> = listOf(
 )
 
 // Day first, as on Indian forms and in Vahan.
-private val outputDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+val OutputDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 /**
  * [field]'s value as plain text for printing or pasting into Vahan, normalized as it's saved.
@@ -35,6 +35,7 @@ private val outputDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
  */
 fun Form20.outputValue(field: Form20Field): String? {
     val f = normalized()
+    if (!f.applies(field)) return null
     val value = when (field) {
         Form20Field.OwnerName -> f.owner.name
         Form20Field.Mobile -> f.owner.mobile
@@ -44,14 +45,14 @@ fun Form20.outputValue(field: Form20Field): String? {
         Form20Field.Variant -> f.vehicle.variant
         Form20Field.FuelType -> f.vehicle.fuelType?.name
         Form20Field.BodyType -> f.vehicle.bodyType?.name
-        Form20Field.CubicCapacity -> f.vehicle.cubicCapacity.takeIf { f.vehicle.fuelType != FuelType.Electric }
+        Form20Field.CubicCapacity -> f.vehicle.cubicCapacity
         Form20Field.SeatingCapacity -> f.vehicle.seatingCapacity
         Form20Field.UnladenWeight -> f.vehicle.unladenWeight
         Form20Field.ChassisNumber -> f.vehicle.chassisNumber
         Form20Field.EngineNumber -> f.vehicle.engineNumber
-        Form20Field.FinancierName -> f.finance.financierName.takeIf { f.finance.isHypothecated }
+        Form20Field.FinancierName -> f.finance.financierName
         Form20Field.InsurancePolicyNumber -> f.insurance.policyNumber
-        Form20Field.InsuranceValidity -> f.insurance.validUntil?.format(outputDate)
+        Form20Field.InsuranceValidity -> f.insurance.validUntil?.format(OutputDateFormat)
     }
     return value?.ifBlank { null }
 }

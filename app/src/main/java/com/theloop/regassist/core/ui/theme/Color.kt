@@ -63,27 +63,21 @@ internal val DarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD6),
 )
 
-/** Success and warning tones, which Material 3's color scheme doesn't provide. */
+/** The success tone, which Material 3's color scheme doesn't provide. */
 @Immutable
 data class StatusColors(
     val successContainer: Color,
     val onSuccessContainer: Color,
-    val warningContainer: Color,
-    val onWarningContainer: Color,
 )
 
 internal val LightStatusColors = StatusColors(
     successContainer = Color(0xFFD3F5DC),
     onSuccessContainer = Color(0xFF0B5129),
-    warningContainer = Color(0xFFFFE9C2),
-    onWarningContainer = Color(0xFF5C3B00),
 )
 
 internal val DarkStatusColors = StatusColors(
     successContainer = Color(0xFF14522E),
     onSuccessContainer = Color(0xFFB4F0C5),
-    warningContainer = Color(0xFF5C4200),
-    onWarningContainer = Color(0xFFFFDEA6),
 )
 
 internal val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }

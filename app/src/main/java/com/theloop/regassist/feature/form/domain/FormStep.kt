@@ -26,3 +26,12 @@ enum class FormStep(val fields: List<Form20Field>) {
     ),
     Review(emptyList()),
 }
+
+/** The vehicle's specs, which picking a catalog variant fills in. */
+val SpecFields: List<Form20Field> = listOf(
+    Form20Field.FuelType,
+    Form20Field.BodyType,
+    Form20Field.CubicCapacity,
+    Form20Field.SeatingCapacity,
+    Form20Field.UnladenWeight,
+)

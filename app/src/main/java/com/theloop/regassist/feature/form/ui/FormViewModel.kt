@@ -17,7 +17,9 @@ import com.theloop.regassist.feature.form.domain.Form20Validator
 import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.SpecFields
 import com.theloop.regassist.feature.form.domain.VehicleDetails
+import com.theloop.regassist.feature.form.domain.applies
 import com.theloop.regassist.feature.form.domain.normalized
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -137,10 +139,10 @@ class FormViewModel @Inject constructor(
 
     fun onEditSpecs() {
         _uiState.update { state ->
-            val electric = state.form.vehicle.fuelType == FuelType.Electric
+            val applies = state.form.applies(Form20Field.CubicCapacity)
             state.copy(
                 isEditingSpecs = true,
-                focusField = if (electric) Form20Field.SeatingCapacity else Form20Field.CubicCapacity,
+                focusField = if (applies) Form20Field.CubicCapacity else Form20Field.SeatingCapacity,
             )
         }
     }
@@ -312,14 +314,6 @@ class FormViewModel @Inject constructor(
     }
 }
 
-private val SpecFields = setOf(
-    Form20Field.FuelType,
-    Form20Field.BodyType,
-    Form20Field.CubicCapacity,
-    Form20Field.SeatingCapacity,
-    Form20Field.UnladenWeight,
-)
-
 // The maker, model and variant, plus the specs that a variant fills in.
 private val VehicleSelectionFields =
     setOf(Form20Field.Maker, Form20Field.Model, Form20Field.Variant) + SpecFields
@@ -340,7 +334,7 @@ private fun Map<Form20Field, FieldError>.revalidated(field: Form20Field, form: F
 
 /** The field to focus when a step opens, or null if it starts with no text field. */
 private fun firstEntryField(step: FormStep, form: Form20): Form20Field? =
-    step.fields.firstOrNull { it != Form20Field.FinancierName || form.finance.isHypothecated }
+    step.fields.firstOrNull { form.applies(it) }
         ?.takeUnless { it == Form20Field.InsuranceValidity }
 
 // Blocks characters a field can never accept, so typos can't happen in the first place.

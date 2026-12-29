@@ -19,11 +19,15 @@ import com.theloop.regassist.core.ui.AppDateField
 import com.theloop.regassist.core.ui.AppDropdown
 import com.theloop.regassist.core.ui.AppSearchableDropdown
 import com.theloop.regassist.core.ui.AppTextField
+import com.theloop.regassist.core.ui.toDisplayString
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
+import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.applies
+import com.theloop.regassist.feature.form.domain.outputValue
 import java.time.LocalDate
 
 /** Lets the screen scroll to and focus any field by its [Form20Field]. */
@@ -54,7 +58,6 @@ internal class FormFieldContext(
 internal fun FormTextField(
     field: Form20Field,
     value: String,
-    @StringRes label: Int,
     context: FormFieldContext,
     keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -65,10 +68,10 @@ internal fun FormTextField(
     AppTextField(
         value = value,
         onValueChange = { context.onTextChange(field, it) },
-        label = stringResource(label),
+        label = stringResource(field.label),
         modifier = context.fieldModifier(field),
         helperText = helperText?.let { stringResource(it) },
-        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+        error = context.errorText(field),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
@@ -80,23 +83,21 @@ internal fun FormTextField(
 internal fun FormDateField(
     field: Form20Field,
     value: LocalDate?,
-    @StringRes label: Int,
     context: FormFieldContext,
     onValueChange: (LocalDate) -> Unit,
 ) {
     AppDateField(
         value = value,
         onValueChange = onValueChange,
-        label = stringResource(label),
+        label = stringResource(field.label),
         modifier = context.fieldModifier(field),
-        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+        error = context.errorText(field),
     )
 }
 
 @Composable
 internal fun <T> FormSearchableDropdown(
     field: Form20Field,
-    @StringRes label: Int,
     options: List<T>,
     selected: T?,
     optionLabel: (T) -> String,
@@ -105,21 +106,20 @@ internal fun <T> FormSearchableDropdown(
     enabled: Boolean = true,
 ) {
     AppSearchableDropdown(
-        label = stringResource(label),
+        label = stringResource(field.label),
         options = options,
         selected = selected,
         onSelect = onSelect,
         optionLabel = optionLabel,
         modifier = context.fieldModifier(field),
         enabled = enabled,
-        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+        error = context.errorText(field),
     )
 }
 
 @Composable
 internal fun <T> FormDropdown(
     field: Form20Field,
-    @StringRes label: Int,
     options: List<T>,
     selected: T?,
     optionLabel: (T) -> Int,
@@ -129,13 +129,13 @@ internal fun <T> FormDropdown(
     // Resolved here because AppDropdown's optionLabel isn't composable.
     val labels = options.associateWith { stringResource(optionLabel(it)) }
     AppDropdown(
-        label = stringResource(label),
+        label = stringResource(field.label),
         options = options,
         selected = selected,
         onSelect = onSelect,
         optionLabel = { labels.getValue(it) },
         modifier = context.fieldModifier(field),
-        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+        error = context.errorText(field),
     )
 }
 
@@ -147,6 +147,22 @@ private fun FormFieldContext.fieldModifier(field: Form20Field): Modifier {
         if (wasFocused[0] && !it.isFocused) onBlur(field)
         wasFocused[0] = it.isFocused
     }
+}
+
+@Composable
+private fun FormFieldContext.errorText(field: Form20Field): String? =
+    errors[field]?.let { stringResource(errorMessage(field, it)) }
+
+/** [field]'s value as shown on screen: what will be saved, with option labels and dates localized. */
+@Composable
+internal fun Form20.displayValue(field: Form20Field): String {
+    if (!applies(field)) return stringResource(R.string.not_applicable)
+    return when (field) {
+        Form20Field.FuelType -> vehicle.fuelType?.let { stringResource(it.label) }
+        Form20Field.BodyType -> vehicle.bodyType?.let { stringResource(it.label) }
+        Form20Field.InsuranceValidity -> insurance.validUntil?.toDisplayString()
+        else -> outputValue(field)
+    } ?: stringResource(R.string.not_entered)
 }
 
 @StringRes

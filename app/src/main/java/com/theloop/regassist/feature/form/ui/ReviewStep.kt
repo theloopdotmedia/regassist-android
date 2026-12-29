@@ -23,13 +23,12 @@ import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.SectionCard
 import com.theloop.regassist.core.ui.StatusChip
 import com.theloop.regassist.core.ui.theme.Spacing
-import com.theloop.regassist.core.ui.toDisplayString
 import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.Form20Validator
 import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
-import com.theloop.regassist.feature.form.domain.FuelType
-import com.theloop.regassist.feature.form.domain.normalized
+import com.theloop.regassist.feature.form.domain.applies
 
 @Composable
 internal fun ReviewStep(
@@ -43,37 +42,22 @@ internal fun ReviewStep(
 ) {
     val errorCount = Form20Validator.validate(draft).size
     ReviewStatus(errorCount, isSubmitted, onFixErrors)
-    // Show exactly what will be saved.
-    val form = draft.normalized()
     ReviewSection(R.string.section_owner, FormStep.Owner, onEdit) {
-        ReviewRow(R.string.label_owner_name, form.owner.name)
-        ReviewRow(R.string.label_mobile, form.owner.mobile)
-        ReviewRow(R.string.label_pin_code, form.owner.pinCode)
+        FormStep.Owner.fields.forEach { ReviewRow(draft, it) }
     }
     ReviewSection(R.string.section_vehicle, FormStep.Vehicle, onEdit) {
-        val vehicle = form.vehicle
-        ReviewRow(R.string.label_maker, vehicle.maker)
-        ReviewRow(R.string.label_model, vehicle.model)
-        ReviewRow(R.string.label_variant, vehicle.variant)
-        ReviewRow(R.string.label_fuel_type, vehicle.fuelType?.let { stringResource(it.label) }.orEmpty())
-        ReviewRow(R.string.label_body_type, vehicle.bodyType?.let { stringResource(it.label) }.orEmpty())
-        ReviewRow(
-            R.string.label_cubic_capacity,
-            if (vehicle.fuelType == FuelType.Electric) stringResource(R.string.not_applicable) else vehicle.cubicCapacity,
-        )
-        ReviewRow(R.string.label_seating_capacity, vehicle.seatingCapacity)
-        ReviewRow(R.string.label_unladen_weight, vehicle.unladenWeight)
-        ReviewRow(R.string.label_chassis, form.vehicle.chassisNumber)
-        ReviewRow(R.string.label_engine, form.vehicle.engineNumber)
+        FormStep.Vehicle.fields.forEach { ReviewRow(draft, it) }
     }
     ReviewSection(R.string.section_finance, FormStep.FinanceInsurance, onEdit) {
-        val hypothecated = form.finance.isHypothecated
-        ReviewRow(R.string.label_hypothecated, stringResource(if (hypothecated) R.string.yes else R.string.no))
-        if (hypothecated) ReviewRow(R.string.label_financier, form.finance.financierName)
+        LabeledValue(
+            label = stringResource(R.string.label_hypothecated),
+            value = stringResource(if (draft.finance.isHypothecated) R.string.yes else R.string.no),
+        )
+        if (draft.applies(Form20Field.FinancierName)) ReviewRow(draft, Form20Field.FinancierName)
     }
     ReviewSection(R.string.section_insurance, FormStep.FinanceInsurance, onEdit) {
-        ReviewRow(R.string.label_policy_number, form.insurance.policyNumber)
-        ReviewRow(R.string.label_valid_until, form.insurance.validUntil?.toDisplayString().orEmpty())
+        ReviewRow(draft, Form20Field.InsurancePolicyNumber)
+        ReviewRow(draft, Form20Field.InsuranceValidity)
     }
     // Outputs are only for forms that would pass at the RTO.
     SectionCard(title = stringResource(R.string.section_outputs)) {
@@ -141,7 +125,8 @@ private fun ReviewSection(
     )
 }
 
+// Shows exactly what will be saved.
 @Composable
-private fun ReviewRow(@StringRes label: Int, value: String) {
-    LabeledValue(label = stringResource(label), value = value.ifBlank { stringResource(R.string.not_entered) })
+private fun ReviewRow(form: Form20, field: Form20Field) {
+    LabeledValue(label = stringResource(field.label), value = form.displayValue(field))
 }

@@ -15,11 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -38,12 +35,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.R
 import com.theloop.regassist.core.scan.TextScanner
+import com.theloop.regassist.core.ui.CloseTopBar
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
@@ -124,16 +121,12 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Row(
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(start = Spacing.xs, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm),
+                // Progress is saved as the user types, so closing never loses work.
+                CloseTopBar(
+                    closeDescription = stringResource(R.string.cd_close_form),
+                    onClose = onClose,
                     verticalAlignment = Alignment.Top,
                 ) {
-                    // Progress is saved as the user types, so closing never loses work.
-                    IconButton(onClick = onClose) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cd_close_form))
-                    }
                     StepProgressBar(
                         steps = FormStep.entries.map { stringResource(it.label) },
                         currentStep = state.step.ordinal,
@@ -203,7 +196,7 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                     when (step) {
                         FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, onNext)
                         FormStep.Vehicle -> VehicleStep(
-                            vehicle = state.form.vehicle,
+                            form = state.form,
                             catalog = state.catalog,
                             isEditingSpecs = state.isEditingSpecs,
                             context = fieldContext,

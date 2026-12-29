@@ -1,6 +1,7 @@
 package com.theloop.regassist.feature.home.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.R
+import com.theloop.regassist.core.ui.AppCard
 import com.theloop.regassist.core.ui.AppSearchField
 import com.theloop.regassist.core.ui.EmptyState
 import com.theloop.regassist.core.ui.PreviewSurface
@@ -282,17 +282,17 @@ private fun FormCard(saved: SavedForm, onClick: () -> Unit, onDelete: () -> Unit
     val model = listOf(vehicle.maker, vehicle.model, vehicle.variant).filter { it.isNotBlank() }.joinToString(" ")
     val chassis = chassisTail(vehicle.chassisNumber)
     val deleteLabel = stringResource(R.string.cd_delete)
-    Card(
-        onClick = onClick,
-        // Swiping isn't available to TalkBack users, so offer delete as an action too.
-        modifier = Modifier.semantics {
-            customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(); true })
-        },
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder(),
-    ) {
-        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    AppCard {
+        Column(
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                // Swiping isn't available to TalkBack users, so offer delete as an action too.
+                .semantics {
+                    customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(); true })
+                }
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = owner.ifEmpty { stringResource(R.string.unnamed_owner) },

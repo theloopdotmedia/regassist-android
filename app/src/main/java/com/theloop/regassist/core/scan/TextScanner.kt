@@ -28,10 +28,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.AppTextField
+import com.theloop.regassist.core.ui.CloseTopBar
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.UppercaseTransformation
@@ -268,20 +271,11 @@ private fun FrameOverlay(frame: Rect) {
 
 @Composable
 private fun ScannerTopBar(title: String, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onDismiss) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.cd_close_scanner),
-                tint = Color.White,
-            )
+    // White over the camera preview.
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        CloseTopBar(closeDescription = stringResource(R.string.cd_close_scanner), onClose = onDismiss) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium)
     }
 }
 

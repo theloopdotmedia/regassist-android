@@ -34,7 +34,6 @@ internal fun FinanceInsuranceStep(
             FormTextField(
                 field = Form20Field.FinancierName,
                 value = finance.financierName,
-                label = R.string.label_financier,
                 context = context,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Words,
@@ -48,7 +47,6 @@ internal fun FinanceInsuranceStep(
         FormTextField(
             field = Form20Field.InsurancePolicyNumber,
             value = insurance.policyNumber,
-            label = R.string.label_policy_number,
             context = context,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
@@ -60,7 +58,6 @@ internal fun FinanceInsuranceStep(
         FormDateField(
             field = Form20Field.InsuranceValidity,
             value = insurance.validUntil,
-            label = R.string.label_valid_until,
             context = context,
             onValueChange = onValidityChange,
         )

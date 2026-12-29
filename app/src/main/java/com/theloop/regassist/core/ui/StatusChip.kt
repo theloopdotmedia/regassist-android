@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.core.ui.theme.statusColors
 
-enum class StatusTone { Neutral, Info, Success, Warning, Error }
+enum class StatusTone { Neutral, Info, Success }
 
 /** Small, non-interactive pill that labels a status. */
 @Composable
@@ -41,8 +41,6 @@ private fun toneColors(tone: StatusTone): Pair<Color, Color> {
         StatusTone.Neutral -> scheme.secondaryContainer to scheme.onSecondaryContainer
         StatusTone.Info -> scheme.primaryContainer to scheme.onPrimaryContainer
         StatusTone.Success -> status.successContainer to status.onSuccessContainer
-        StatusTone.Warning -> status.warningContainer to status.onWarningContainer
-        StatusTone.Error -> scheme.errorContainer to scheme.onErrorContainer
     }
 }
 
@@ -54,8 +52,6 @@ private fun StatusChipPreview() {
             StatusChip(text = "Draft", tone = StatusTone.Neutral)
             StatusChip(text = "Ready", tone = StatusTone.Info)
             StatusChip(text = "Done", tone = StatusTone.Success)
-            StatusChip(text = "2 warnings", tone = StatusTone.Warning)
-            StatusChip(text = "3 errors", tone = StatusTone.Error)
         }
     }
 }

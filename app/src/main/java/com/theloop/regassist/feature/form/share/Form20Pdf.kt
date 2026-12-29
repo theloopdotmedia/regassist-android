@@ -13,12 +13,12 @@ import androidx.core.content.FileProvider
 import com.theloop.regassist.R
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.OutputDateFormat
 import com.theloop.regassist.feature.form.domain.normalized
 import com.theloop.regassist.feature.form.domain.outputValue
 import com.theloop.regassist.feature.form.ui.label
 import java.io.File
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -138,7 +138,7 @@ private class Form20Page(private val context: Context, private val canvas: Canva
         canvas.drawText(context.getString(R.string.pdf_dealer_signature), MARGIN + half + 30f, lineY + 16f, muted)
         canvas.drawText("${context.getString(R.string.pdf_date)}: ____________", MARGIN, lineY + 46f, muted)
 
-        val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        val today = LocalDate.now().format(OutputDateFormat)
         canvas.drawText(
             context.getString(R.string.pdf_note, today),
             MARGIN,

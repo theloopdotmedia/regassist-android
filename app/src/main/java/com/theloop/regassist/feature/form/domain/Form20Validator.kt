@@ -36,12 +36,12 @@ object Form20Validator {
     private val positiveIntPattern = Regex("[1-9][0-9]*")
     private val decimalPattern = Regex("[0-9]+(\\.[0-9]{1,2})?")
 
-    /** Validates the normalized form. An empty map means the form is valid. */
+    /** Validates the normalized form, skipping fields that don't apply. An empty map means the form is valid. */
     fun validate(form: Form20): Map<Form20Field, FieldError> {
         val f = form.normalized()
         return buildMap {
             fun add(field: Form20Field, error: FieldError?) {
-                if (error != null) put(field, error)
+                if (error != null && f.applies(field)) put(field, error)
             }
             add(Form20Field.OwnerName, f.owner.name.patternError(namePattern, FieldError.InvalidCharacters))
             add(Form20Field.Mobile, f.owner.mobile.patternError(mobilePattern, FieldError.InvalidFormat))
@@ -51,10 +51,7 @@ object Form20Validator {
             add(Form20Field.Variant, f.vehicle.variant.requiredError())
             add(Form20Field.FuelType, FieldError.Required.takeIf { f.vehicle.fuelType == null })
             add(Form20Field.BodyType, FieldError.Required.takeIf { f.vehicle.bodyType == null })
-            // Electric vehicles have no engine displacement.
-            if (f.vehicle.fuelType != FuelType.Electric) {
-                add(Form20Field.CubicCapacity, cubicCapacityError(f.vehicle.cubicCapacity))
-            }
+            add(Form20Field.CubicCapacity, cubicCapacityError(f.vehicle.cubicCapacity))
             add(
                 Form20Field.SeatingCapacity,
                 f.vehicle.seatingCapacity.patternError(positiveIntPattern, FieldError.InvalidFormat),
@@ -65,9 +62,7 @@ object Form20Validator {
             )
             add(Form20Field.ChassisNumber, chassisError(f.vehicle.chassisNumber))
             add(Form20Field.EngineNumber, engineError(f.vehicle.engineNumber))
-            if (f.finance.isHypothecated) {
-                add(Form20Field.FinancierName, f.finance.financierName.requiredError())
-            }
+            add(Form20Field.FinancierName, f.finance.financierName.requiredError())
             add(Form20Field.InsurancePolicyNumber, f.insurance.policyNumber.requiredError())
             add(
                 Form20Field.InsuranceValidity,
