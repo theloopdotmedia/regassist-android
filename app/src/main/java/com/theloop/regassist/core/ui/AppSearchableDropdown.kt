@@ -20,13 +20,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import com.theloop.regassist.R
 
 /**
  * Dropdown that filters its options as the user types. Only an option from the list can be
  * selected; leaving the field restores the selected option's label.
+ * Focusing the field selects its label, so typing starts a new search.
  * Pressing IME Next when one option matches selects it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,17 +45,17 @@ fun <T> AppSearchableDropdown(
     error: String? = null,
 ) {
     val selectedLabel = selected?.let(optionLabel).orEmpty()
-    var query by remember(selectedLabel) { mutableStateOf(selectedLabel) }
+    var query by remember(selectedLabel) { mutableStateOf(TextFieldValue(selectedLabel)) }
     var expanded by remember { mutableStateOf(false) }
     // Showing the selected label means nothing has been typed yet, so list everything.
-    val matches = if (query == selectedLabel) {
+    val matches = if (query.text == selectedLabel) {
         options
     } else {
-        options.filter { optionLabel(it).contains(query.trim(), ignoreCase = true) }
+        options.filter { optionLabel(it).contains(query.text.trim(), ignoreCase = true) }
     }
 
     fun select(option: T) {
-        query = optionLabel(option)
+        query = TextFieldValue(optionLabel(option))
         expanded = false
         onSelect(option)
     }
@@ -90,8 +93,11 @@ fun <T> AppSearchableDropdown(
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled)
                 .onFocusChanged {
-                    if (!it.isFocused) {
-                        query = selectedLabel
+                    if (it.isFocused) {
+                        // Selected, so typing replaces the label instead of mixing with it.
+                        query = query.copy(selection = TextRange(0, query.text.length))
+                    } else {
+                        query = TextFieldValue(selectedLabel)
                         expanded = false
                     }
                 },
