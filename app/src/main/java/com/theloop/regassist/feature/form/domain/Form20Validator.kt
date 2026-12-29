@@ -64,10 +64,7 @@ object Form20Validator {
                 f.vehicle.unladenWeight.patternError(positiveIntPattern, FieldError.InvalidFormat),
             )
             add(Form20Field.ChassisNumber, chassisError(f.vehicle.chassisNumber))
-            add(
-                Form20Field.EngineNumber,
-                f.vehicle.engineNumber.patternError(alphanumericPattern, FieldError.InvalidCharacters),
-            )
+            add(Form20Field.EngineNumber, engineError(f.vehicle.engineNumber))
             if (f.finance.isHypothecated) {
                 add(Form20Field.FinancierName, f.finance.financierName.requiredError())
             }
@@ -79,12 +76,17 @@ object Form20Validator {
         }
     }
 
-    private fun chassisError(value: String): FieldError? = when {
+    /** Error for a normalized chassis number; the scanner checks candidates with it too. */
+    fun chassisError(value: String): FieldError? = when {
         value.isEmpty() -> FieldError.Required
         value.length != CHASSIS_LENGTH -> FieldError.WrongLength
         !chassisPattern.matches(value) -> FieldError.InvalidCharacters
         else -> null
     }
+
+    /** Error for a normalized engine number; the scanner checks candidates with it too. */
+    fun engineError(value: String): FieldError? =
+        value.patternError(alphanumericPattern, FieldError.InvalidCharacters)
 
     /** A positive number with up to two decimals, as printed on Form 22, e.g. 109.51. */
     private fun cubicCapacityError(value: String): FieldError? =

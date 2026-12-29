@@ -41,6 +41,10 @@ import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.bestScanMatch
+import com.theloop.regassist.feature.form.domain.Form20Field
+import com.theloop.regassist.core.scan.TextScanner
+import androidx.compose.foundation.layout.Box
 
 private const val TRANSITION_MS = 250
 
@@ -69,115 +73,134 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
         onBlur = viewModel::onFieldBlur,
     )
 
-    Scaffold(
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(start = Spacing.xs, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm),
-                verticalAlignment = Alignment.Top,
-            ) {
-                // Progress is saved as the user types, so closing never loses work.
-                IconButton(onClick = onClose) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cd_close_form))
-                }
-                StepProgressBar(
-                    steps = FormStep.entries.map { stringResource(it.label) },
-                    currentStep = state.step.ordinal,
+    Box {
+        Scaffold(
+            topBar = {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(top = Spacing.sm),
-                )
-            }
-        },
-        bottomBar = {
-            // Sits above the keyboard so Next is always one tap away.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(Spacing.md),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                if (state.step != FormStep.Owner) {
-                    SecondaryButton(
-                        text = stringResource(R.string.action_back),
-                        onClick = viewModel::onBack,
-                        modifier = Modifier.weight(1f),
+                        .statusBarsPadding()
+                        .padding(start = Spacing.xs, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    // Progress is saved as the user types, so closing never loses work.
+                    IconButton(onClick = onClose) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cd_close_form))
+                    }
+                    StepProgressBar(
+                        steps = FormStep.entries.map { stringResource(it.label) },
+                        currentStep = state.step.ordinal,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = Spacing.sm),
                     )
                 }
-                if (state.step == FormStep.Review) {
-                    PrimaryButton(
-                        text = stringResource(R.string.action_submit),
-                        onClick = viewModel::onSubmit,
-                        modifier = Modifier.weight(1f),
-                        loading = state.isSubmitting,
-                    )
-                } else {
-                    PrimaryButton(
-                        text = stringResource(R.string.action_next),
-                        onClick = viewModel::onNext,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        },
-    ) { padding ->
-        AnimatedContent(
-            targetState = state.step,
-            modifier = Modifier.padding(padding),
-            transitionSpec = {
-                // Forward slides in from the right, back from the left.
-                val direction = if (targetState > initialState) 1 else -1
-                (slideInHorizontally(tween(TRANSITION_MS)) { direction * it / 4 } +
-                    fadeIn(tween(TRANSITION_MS))) togetherWith
-                    (slideOutHorizontally(tween(TRANSITION_MS)) { -direction * it / 4 } +
-                        fadeOut(tween(TRANSITION_MS / 2)))
             },
-            label = "step",
-        ) { step ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                when (step) {
-                    FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, viewModel::onNext)
-                    FormStep.Vehicle -> VehicleStep(
-                        vehicle = state.form.vehicle,
-                        catalog = state.catalog,
-                        isEditingSpecs = state.isEditingSpecs,
-                        context = fieldContext,
-                        onMakerSelect = viewModel::onMakerSelect,
-                        onModelSelect = viewModel::onModelSelect,
-                        onVariantSelect = viewModel::onVariantSelect,
-                        onEditSpecs = viewModel::onEditSpecs,
-                        onFuelTypeChange = viewModel::onFuelTypeChange,
-                        onBodyTypeChange = viewModel::onBodyTypeChange,
-                        onNext = viewModel::onNext,
-                    )
-                    FormStep.FinanceInsurance -> FinanceInsuranceStep(
-                        finance = state.form.finance,
-                        insurance = state.form.insurance,
-                        context = fieldContext,
-                        onHypothecatedChange = viewModel::onHypothecatedChange,
-                        onValidityChange = viewModel::onValidityChange,
-                    )
-                    FormStep.Review -> ReviewStep(state.form, viewModel::onEditStep)
+            bottomBar = {
+                // Sits above the keyboard so Next is always one tap away.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    if (state.step != FormStep.Owner) {
+                        SecondaryButton(
+                            text = stringResource(R.string.action_back),
+                            onClick = viewModel::onBack,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (state.step == FormStep.Review) {
+                        PrimaryButton(
+                            text = stringResource(R.string.action_submit),
+                            onClick = viewModel::onSubmit,
+                            modifier = Modifier.weight(1f),
+                            loading = state.isSubmitting,
+                        )
+                    } else {
+                        PrimaryButton(
+                            text = stringResource(R.string.action_next),
+                            onClick = viewModel::onNext,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-            }
-            // Runs inside the step's own content, so the target field is composed before it's focused.
-            val target = state.focusField
-            LaunchedEffect(target) {
-                if (target != null && target in step.fields) {
-                    focus.focus(target)
-                    viewModel.onFocusHandled()
+            },
+        ) { padding ->
+            AnimatedContent(
+                targetState = state.step,
+                modifier = Modifier.padding(padding),
+                transitionSpec = {
+                    // Forward slides in from the right, back from the left.
+                    val direction = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(TRANSITION_MS)) { direction * it / 4 } +
+                        fadeIn(tween(TRANSITION_MS))) togetherWith
+                        (slideOutHorizontally(tween(TRANSITION_MS)) { -direction * it / 4 } +
+                            fadeOut(tween(TRANSITION_MS / 2)))
+                },
+                label = "step",
+            ) { step ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    when (step) {
+                        FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, viewModel::onNext)
+                        FormStep.Vehicle -> VehicleStep(
+                            vehicle = state.form.vehicle,
+                            catalog = state.catalog,
+                            isEditingSpecs = state.isEditingSpecs,
+                            context = fieldContext,
+                            onMakerSelect = viewModel::onMakerSelect,
+                            onModelSelect = viewModel::onModelSelect,
+                            onVariantSelect = viewModel::onVariantSelect,
+                            onEditSpecs = viewModel::onEditSpecs,
+                            onFuelTypeChange = viewModel::onFuelTypeChange,
+                            onBodyTypeChange = viewModel::onBodyTypeChange,
+                            onScan = viewModel::onScan,
+                            onNext = viewModel::onNext,
+                        )
+                        FormStep.FinanceInsurance -> FinanceInsuranceStep(
+                            finance = state.form.finance,
+                            insurance = state.form.insurance,
+                            context = fieldContext,
+                            onHypothecatedChange = viewModel::onHypothecatedChange,
+                            onValidityChange = viewModel::onValidityChange,
+                        )
+                        FormStep.Review -> ReviewStep(state.form, viewModel::onEditStep)
+                    }
+                }
+                // Runs inside the step's own content, so the target field is composed before it's focused.
+                val target = state.focusField
+                LaunchedEffect(target) {
+                    if (target != null && target in step.fields) {
+                        focus.focus(target)
+                        viewModel.onFocusHandled()
+                    }
                 }
             }
         }
+        // Over the form, so it keeps its place while the camera is open.
+        state.scanField?.let { field ->
+            TextScanner(
+                title = stringResource(field.scanTitle),
+                hint = stringResource(field.scanHint),
+                findMatch = { bestScanMatch(field, it) },
+                onConfirm = viewModel::onScanConfirm,
+                onDismiss = viewModel::onScanDismiss,
+            )
+        }
     }
 }
+
+private val Form20Field.scanTitle: Int
+    get() = if (this == Form20Field.ChassisNumber) R.string.scan_chassis_title else R.string.scan_engine_title
+
+private val Form20Field.scanHint: Int
+    get() = if (this == Form20Field.ChassisNumber) R.string.scan_chassis_hint else R.string.scan_engine_hint

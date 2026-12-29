@@ -45,6 +45,8 @@ data class FormUiState(
     val catalog: VehicleCatalog = VehicleCatalog(emptyList()),
     /** Whether the vehicle specs are shown as editable fields instead of read-only values. */
     val isEditingSpecs: Boolean = false,
+    /** The field being scanned with the camera, if any. */
+    val scanField: Form20Field? = null,
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
     /** Set once the form is submitted, so the screen can close. */
@@ -153,6 +155,23 @@ class FormViewModel @Inject constructor(
 
     fun onBodyTypeChange(bodyType: BodyType) {
         updateForm(Form20Field.BodyType) { it.copy(vehicle = it.vehicle.copy(bodyType = bodyType)) }
+    }
+
+    fun onScan(field: Form20Field) {
+        _uiState.update { it.copy(scanField = field) }
+    }
+
+    /** Fills the scanned field with the value the user confirmed and checks it. */
+    fun onScanConfirm(value: String) {
+        val field = _uiState.value.scanField ?: return
+        onTextChange(field, value.trim())
+        _uiState.update {
+            it.copy(scanField = null, errors = it.errors.revalidated(field, it.form), focusField = null)
+        }
+    }
+
+    fun onScanDismiss() {
+        _uiState.update { it.copy(scanField = null) }
     }
 
     fun onHypothecatedChange(isHypothecated: Boolean) {

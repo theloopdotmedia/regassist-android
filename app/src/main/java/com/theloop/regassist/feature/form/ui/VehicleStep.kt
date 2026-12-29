@@ -48,6 +48,7 @@ internal fun VehicleStep(
     onEditSpecs: () -> Unit,
     onFuelTypeChange: (FuelType) -> Unit,
     onBodyTypeChange: (BodyType) -> Unit,
+    onScan: (Form20Field) -> Unit,
     onNext: () -> Unit,
 ) {
     val models = catalog.models(vehicle.maker)
@@ -112,6 +113,7 @@ internal fun VehicleStep(
             context = context,
             keyboardOptions = CodeKeyboard,
             visualTransformation = UppercaseTransformation,
+            onScanClick = { onScan(Form20Field.ChassisNumber) },
         )
         FormTextField(
             field = Form20Field.EngineNumber,
@@ -121,6 +123,7 @@ internal fun VehicleStep(
             keyboardOptions = CodeKeyboard,
             visualTransformation = UppercaseTransformation,
             keyboardActions = KeyboardActions(onNext = { onNext() }),
+            onScanClick = { onScan(Form20Field.EngineNumber) },
         )
     }
 }

@@ -5,6 +5,26 @@
     <string name="step_progress">Step %1$d of %2$d</string>
     <string name="no_matches">No matches</string>
 
+    <!-- Scanner -->
+    <string name="scan_chassis_title">Scan chassis number</string>
+    <string name="scan_chassis_hint">Fit the 17-character chassis number inside the frame</string>
+    <string name="scan_engine_title">Scan engine number</string>
+    <string name="scan_engine_hint">Fit the engine number inside the frame</string>
+    <string name="scan_confirm_title">Is this right?</string>
+    <string name="scan_confirm_label">Scanned number</string>
+    <string name="scan_confirm_helper">Check it against the vehicle and correct any character</string>
+    <string name="action_use_this">Use this</string>
+    <string name="action_scan_again">Scan again</string>
+    <string name="cd_close_scanner">Close scanner</string>
+    <string name="cd_torch_on">Turn on flashlight</string>
+    <string name="cd_torch_off">Turn off flashlight</string>
+    <string name="camera_permission_title">Allow camera to scan</string>
+    <string name="camera_permission_message">RegiSure reads the chassis or engine number through the camera so you don\'t have to type it. Images stay on this phone and are never saved.</string>
+    <string name="camera_permission_blocked">Camera access is turned off for RegiSure. Turn it on in Settings to scan, or type the number instead.</string>
+    <string name="action_allow_camera">Allow camera</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_type_instead">Type it instead</string>
+
     <!-- Home -->
     <string name="home_title">Forms</string>
     <string name="search_hint">Search name, chassis or mobile</string>

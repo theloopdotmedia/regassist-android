@@ -447,6 +447,52 @@ class FormViewModelTest {
         assertEquals("JF50E1234567", row.engineNumber)
     }
 
+    // Scanning
+
+    @Test
+    fun `scanning opens the camera for that field`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onScan(Form20Field.EngineNumber)
+        assertEquals(Form20Field.EngineNumber, vm.state.scanField)
+    }
+
+    @Test
+    fun `a confirmed scan fills the field, checks it and closes the camera`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onScan(Form20Field.ChassisNumber)
+
+        vm.onScanConfirm(" MA1TA2B3C4D56789 ") // One character short, after the user's edit.
+
+        assertEquals("MA1TA2B3C4D56789", vm.state.form.vehicle.chassisNumber)
+        assertEquals(FieldError.WrongLength, vm.state.errors[Form20Field.ChassisNumber])
+        assertNull(vm.state.scanField)
+    }
+
+    @Test
+    fun `a valid scan clears the field's earlier error`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onFieldBlur(Form20Field.ChassisNumber)
+        vm.onTextChange(Form20Field.ChassisNumber, "MA1")
+        vm.onFieldBlur(Form20Field.ChassisNumber)
+        vm.onScan(Form20Field.ChassisNumber)
+
+        vm.onScanConfirm("MA1TA2B3C4D567890")
+
+        assertNull(vm.state.errors[Form20Field.ChassisNumber])
+    }
+
+    @Test
+    fun `dismissing the scanner leaves the field unchanged`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.EngineNumber, "JF50E")
+        vm.onScan(Form20Field.EngineNumber)
+
+        vm.onScanDismiss()
+
+        assertEquals("JF50E", vm.state.form.vehicle.engineNumber)
+        assertNull(vm.state.scanField)
+    }
+
     // Auto-save
 
     @Test

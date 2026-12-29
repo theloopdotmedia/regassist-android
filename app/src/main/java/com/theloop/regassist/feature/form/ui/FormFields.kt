@@ -60,6 +60,7 @@ internal fun FormTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     @StringRes helperText: Int? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    onScanClick: (() -> Unit)? = null,
 ) {
     AppTextField(
         value = value,
@@ -71,6 +72,7 @@ internal fun FormTextField(
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
+        onScanClick = onScanClick,
     )
 }
 
