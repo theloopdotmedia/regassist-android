@@ -16,13 +16,15 @@ enum class FieldError { Required, WrongLength, InvalidCharacters, InvalidFormat 
 object Form20Validator {
 
     const val CHASSIS_LENGTH = 17
+    const val MOBILE_LENGTH = 10
+    const val PIN_CODE_LENGTH = 6
 
     // VINs never use I, O or Q, to avoid confusion with 1 and 0.
     private val chassisPattern = Regex("[A-HJ-NPR-Z0-9]+")
     private val alphanumericPattern = Regex("[A-Z0-9]+")
     private val namePattern = Regex("[A-Za-z][A-Za-z .]*")
-    private val mobilePattern = Regex("[6-9][0-9]{9}")
-    private val pinCodePattern = Regex("[0-9]{6}")
+    private val mobilePattern = Regex("[6-9][0-9]{${MOBILE_LENGTH - 1}}")
+    private val pinCodePattern = Regex("[0-9]{$PIN_CODE_LENGTH}")
 
     /** Validates the normalized form. An empty map means the form is valid. */
     fun validate(form: Form20): Map<Form20Field, FieldError> {

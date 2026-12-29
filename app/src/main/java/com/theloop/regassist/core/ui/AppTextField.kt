@@ -2,6 +2,8 @@ package com.theloop.regassist.core.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.theme.Spacing
 
@@ -27,6 +33,9 @@ fun AppTextField(
     helperText: String? = null,
     error: String? = null,
     onScanClick: (() -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val supportingText = error ?: helperText
     OutlinedTextField(
@@ -37,6 +46,9 @@ fun AppTextField(
         singleLine = true,
         isError = error != null,
         shape = MaterialTheme.shapes.small,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
         supportingText = supportingText?.let { { Text(it) } },
         trailingIcon = onScanClick?.let {
             {
@@ -49,6 +61,16 @@ fun AppTextField(
             }
         },
     )
+}
+
+/**
+ * Shows text in capitals without changing the value. Rewriting the value while typing
+ * desyncs the keyboard and drops characters, so callers uppercase on save instead.
+ */
+val UppercaseTransformation = VisualTransformation { text ->
+    // Per-char uppercasing keeps the length, so offsets map one to one.
+    val upper = String(CharArray(text.length) { text[it].uppercaseChar() })
+    TransformedText(AnnotatedString(upper), OffsetMapping.Identity)
 }
 
 @ThemePreviews

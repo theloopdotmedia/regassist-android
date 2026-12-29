@@ -1,5 +1,46 @@
 <resources>
     <string name="app_name">RegAssist</string>
     <string name="cd_scan">Scan</string>
+    <string name="cd_pick_date">Pick a date</string>
     <string name="step_progress">Step %1$d of %2$d</string>
+
+    <!-- Form wizard -->
+    <string name="step_owner">Owner</string>
+    <string name="step_vehicle">Vehicle</string>
+    <string name="step_finance_insurance">Finance &amp; Insurance</string>
+    <string name="step_review">Review</string>
+    <string name="action_next">Next</string>
+    <string name="action_back">Back</string>
+    <string name="action_finish">Finish</string>
+    <string name="action_edit">Edit</string>
+    <string name="form_completed">Form completed. Starting a new one.</string>
+
+    <string name="section_owner">Owner details</string>
+    <string name="section_vehicle">Vehicle details</string>
+    <string name="section_finance">Finance</string>
+    <string name="section_insurance">Insurance</string>
+
+    <string name="label_owner_name">Owner name</string>
+    <string name="label_mobile">Mobile number</string>
+    <string name="label_pin_code">PIN code</string>
+    <string name="label_chassis">Chassis number (VIN)</string>
+    <string name="helper_chassis">17 characters, no I, O or Q</string>
+    <string name="label_engine">Engine number</string>
+    <string name="label_hypothecated">Vehicle is hypothecated</string>
+    <string name="description_hypothecated">Bought on a loan from a bank or NBFC</string>
+    <string name="label_financier">Financier name</string>
+    <string name="label_policy_number">Insurance policy number</string>
+    <string name="label_valid_until">Insurance valid until</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="not_entered">Not entered</string>
+
+    <!-- Field errors -->
+    <string name="error_required">This field is required</string>
+    <string name="error_name">Use letters, spaces and dots only</string>
+    <string name="error_mobile">Enter a 10-digit number starting with 6, 7, 8 or 9</string>
+    <string name="error_pin_code">Enter a 6-digit PIN code</string>
+    <string name="error_chassis_length">Must be exactly 17 characters</string>
+    <string name="error_chassis_characters">Letters and digits only, no I, O or Q</string>
+    <string name="error_alphanumeric">Letters and digits only</string>
 </resources>

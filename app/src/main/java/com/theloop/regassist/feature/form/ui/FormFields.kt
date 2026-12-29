@@ -1,0 +1,122 @@
+package com.theloop.regassist.feature.form.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.VisualTransformation
+import com.theloop.regassist.R
+import com.theloop.regassist.core.ui.AppDateField
+import com.theloop.regassist.core.ui.AppTextField
+import com.theloop.regassist.feature.form.domain.FieldError
+import com.theloop.regassist.feature.form.domain.Form20Field
+import com.theloop.regassist.feature.form.domain.FormStep
+import java.time.LocalDate
+
+/** Lets the screen scroll to and focus any field by its [Form20Field]. */
+@Stable
+internal class FormFocus {
+    private val focusRequesters = Form20Field.entries.associateWith { FocusRequester() }
+    private val viewRequesters = Form20Field.entries.associateWith { BringIntoViewRequester() }
+
+    fun modifier(field: Form20Field): Modifier = Modifier
+        .bringIntoViewRequester(viewRequesters.getValue(field))
+        .focusRequester(focusRequesters.getValue(field))
+
+    suspend fun focus(field: Form20Field) {
+        viewRequesters.getValue(field).bringIntoView()
+        focusRequesters.getValue(field).requestFocus()
+    }
+}
+
+/** What every field needs from the screen. */
+internal class FormFieldContext(
+    val errors: Map<Form20Field, FieldError>,
+    val focus: FormFocus,
+    val onTextChange: (Form20Field, String) -> Unit,
+    val onBlur: (Form20Field) -> Unit,
+)
+
+@Composable
+internal fun FormTextField(
+    field: Form20Field,
+    value: String,
+    @StringRes label: Int,
+    context: FormFieldContext,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    @StringRes helperText: Int? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    AppTextField(
+        value = value,
+        onValueChange = { context.onTextChange(field, it) },
+        label = stringResource(label),
+        modifier = context.fieldModifier(field),
+        helperText = helperText?.let { stringResource(it) },
+        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+    )
+}
+
+@Composable
+internal fun FormDateField(
+    field: Form20Field,
+    value: LocalDate?,
+    @StringRes label: Int,
+    context: FormFieldContext,
+    onValueChange: (LocalDate) -> Unit,
+) {
+    AppDateField(
+        value = value,
+        onValueChange = onValueChange,
+        label = stringResource(label),
+        modifier = context.fieldModifier(field),
+        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+    )
+}
+
+// Calls onBlur only when focus actually leaves the field, not on first composition.
+@Composable
+private fun FormFieldContext.fieldModifier(field: Form20Field): Modifier {
+    val wasFocused = remember { booleanArrayOf(false) }
+    return focus.modifier(field).onFocusChanged {
+        if (wasFocused[0] && !it.isFocused) onBlur(field)
+        wasFocused[0] = it.isFocused
+    }
+}
+
+@StringRes
+internal fun errorMessage(field: Form20Field, error: FieldError): Int = when (error) {
+    FieldError.Required -> R.string.error_required
+    FieldError.WrongLength -> R.string.error_chassis_length
+    FieldError.InvalidCharacters -> when (field) {
+        Form20Field.OwnerName -> R.string.error_name
+        Form20Field.ChassisNumber -> R.string.error_chassis_characters
+        else -> R.string.error_alphanumeric
+    }
+    FieldError.InvalidFormat -> when (field) {
+        Form20Field.Mobile -> R.string.error_mobile
+        else -> R.string.error_pin_code
+    }
+}
+
+@get:StringRes
+internal val FormStep.label: Int
+    get() = when (this) {
+        FormStep.Owner -> R.string.step_owner
+        FormStep.Vehicle -> R.string.step_vehicle
+        FormStep.FinanceInsurance -> R.string.step_finance_insurance
+        FormStep.Review -> R.string.step_review
+    }
