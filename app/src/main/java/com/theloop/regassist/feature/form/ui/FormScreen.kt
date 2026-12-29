@@ -21,15 +21,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,27 +41,19 @@ import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.FormStep
-import kotlinx.coroutines.launch
 
 private const val TRANSITION_MS = 250
 
 @Composable
-fun FormScreen(viewModel: FormViewModel = hiltViewModel()) {
+fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val focus = remember { FormFocus() }
     val focusManager = LocalFocusManager.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val completedMessage = stringResource(R.string.form_completed)
 
     BackHandler(enabled = state.step != FormStep.Owner, onBack = viewModel::onBack)
 
-    LaunchedEffect(state.showCompletedMessage) {
-        if (state.showCompletedMessage) {
-            // Outside this effect, which restarts as soon as the message is marked shown.
-            scope.launch { snackbarHostState.showSnackbar(completedMessage) }
-            viewModel.onCompletedMessageShown()
-        }
+    LaunchedEffect(state.isClosed) {
+        if (state.isClosed) onClose()
     }
     // Review has nothing to type, so put the keyboard away.
     LaunchedEffect(state.step) {
@@ -78,13 +71,24 @@ fun FormScreen(viewModel: FormViewModel = hiltViewModel()) {
 
     Scaffold(
         topBar = {
-            StepProgressBar(
-                steps = FormStep.entries.map { stringResource(it.label) },
-                currentStep = state.step.ordinal,
+            Row(
                 modifier = Modifier
                     .statusBarsPadding()
-                    .padding(Spacing.md),
-            )
+                    .padding(start = Spacing.xs, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm),
+                verticalAlignment = Alignment.Top,
+            ) {
+                // Progress is saved as the user types, so closing never loses work.
+                IconButton(onClick = onClose) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cd_close_form))
+                }
+                StepProgressBar(
+                    steps = FormStep.entries.map { stringResource(it.label) },
+                    currentStep = state.step.ordinal,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = Spacing.sm),
+                )
+            }
         },
         bottomBar = {
             // Sits above the keyboard so Next is always one tap away.
@@ -106,10 +110,10 @@ fun FormScreen(viewModel: FormViewModel = hiltViewModel()) {
                 }
                 if (state.step == FormStep.Review) {
                     PrimaryButton(
-                        text = stringResource(R.string.action_finish),
-                        onClick = viewModel::onFinish,
+                        text = stringResource(R.string.action_submit),
+                        onClick = viewModel::onSubmit,
                         modifier = Modifier.weight(1f),
-                        loading = state.isFinishing,
+                        loading = state.isSubmitting,
                     )
                 } else {
                     PrimaryButton(
@@ -120,7 +124,6 @@ fun FormScreen(viewModel: FormViewModel = hiltViewModel()) {
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         AnimatedContent(
             targetState = state.step,

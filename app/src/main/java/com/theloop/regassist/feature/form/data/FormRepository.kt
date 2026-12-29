@@ -3,29 +3,52 @@ package com.theloop.regassist.feature.form.data
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FinanceDetails
 import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.InsuranceDetails
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.VehicleDetails
+import com.theloop.regassist.feature.form.domain.status
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
-data class Form20Draft(val id: Long, val form: Form20, val step: FormStep)
+/** A stored [Form20] with where the user left off. */
+data class SavedForm(
+    val id: Long,
+    val form: Form20,
+    val step: FormStep,
+    val status: FormStatus,
+    val updatedAt: Long,
+)
 
-class DraftRepository @Inject constructor(private val dao: Form20DraftDao) {
+class FormRepository @Inject constructor(private val dao: Form20Dao) {
 
-    suspend fun latestInProgress(): Form20Draft? = dao.latestInProgress()?.toDraft()
+    /** Every form, most recently edited first. */
+    fun observeAll(): Flow<List<SavedForm>> = dao.observeAll().map { rows -> rows.map { it.toSavedForm() } }
 
-    /** Inserts when [id] is null, otherwise updates. Returns the draft's id. */
-    suspend fun save(id: Long?, form: Form20, step: FormStep, completed: Boolean = false): Long {
-        val entity = form.toEntity(id ?: 0, step, completed, System.currentTimeMillis())
+    suspend fun get(id: Long): SavedForm? = dao.get(id)?.toSavedForm()
+
+    /** Inserts when [id] is null, otherwise updates. Returns the form's id. */
+    suspend fun save(id: Long?, form: Form20, step: FormStep, submitted: Boolean): Long {
+        val entity = form.toEntity(id ?: 0, step, submitted, System.currentTimeMillis())
         return if (id == null) dao.insert(entity) else id.also { dao.update(entity) }
+    }
+
+    suspend fun delete(id: Long) = dao.delete(id)
+
+    /** Puts a deleted form back exactly as it was, for undo. */
+    suspend fun restore(saved: SavedForm) {
+        dao.insert(
+            saved.form.toEntity(saved.id, saved.step, saved.status == FormStatus.Submitted, saved.updatedAt),
+        )
     }
 }
 
-private fun Form20.toEntity(id: Long, step: FormStep, completed: Boolean, updatedAt: Long) =
-    Form20DraftEntity(
+private fun Form20.toEntity(id: Long, step: FormStep, submitted: Boolean, updatedAt: Long) =
+    Form20Entity(
         id = id,
         ownerName = owner.name,
         mobile = owner.mobile,
@@ -45,13 +68,12 @@ private fun Form20.toEntity(id: Long, step: FormStep, completed: Boolean, update
         insurancePolicyNumber = insurance.policyNumber,
         insuranceValidUntil = insurance.validUntil?.toEpochDay(),
         step = step.name,
-        completed = completed,
+        submitted = submitted,
         updatedAt = updatedAt,
     )
 
-private fun Form20DraftEntity.toDraft() = Form20Draft(
-    id = id,
-    form = Form20(
+private fun Form20Entity.toSavedForm(): SavedForm {
+    val form = Form20(
         owner = OwnerDetails(name = ownerName, mobile = mobile, pinCode = pinCode),
         vehicle = VehicleDetails(
             maker = maker,
@@ -70,6 +92,12 @@ private fun Form20DraftEntity.toDraft() = Form20Draft(
             policyNumber = insurancePolicyNumber,
             validUntil = insuranceValidUntil?.let(LocalDate::ofEpochDay),
         ),
-    ),
-    step = FormStep.entries.firstOrNull { it.name == step } ?: FormStep.Owner,
-)
+    )
+    return SavedForm(
+        id = id,
+        form = form,
+        step = FormStep.entries.firstOrNull { it.name == step } ?: FormStep.Owner,
+        status = form.status(submitted),
+        updatedAt = updatedAt,
+    )
+}

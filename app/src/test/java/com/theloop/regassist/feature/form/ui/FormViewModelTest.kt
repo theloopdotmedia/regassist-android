@@ -1,11 +1,13 @@
 package com.theloop.regassist.feature.form.ui
 
-import com.theloop.regassist.feature.form.data.DraftRepository
-import com.theloop.regassist.feature.form.data.Form20DraftDao
-import com.theloop.regassist.feature.form.data.Form20DraftEntity
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import com.theloop.regassist.feature.form.data.FakeForm20Dao
+import com.theloop.regassist.feature.form.data.FormRepository
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
 import com.theloop.regassist.feature.form.data.bundledCatalogJson
+import com.theloop.regassist.feature.form.data.formEntity
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.Form20
@@ -36,7 +38,7 @@ import org.junit.Test
 class FormViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val dao = FakeDraftDao()
+    private val dao = FakeForm20Dao()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -46,9 +48,14 @@ class FormViewModelTest {
 
     private val catalog = VehicleCatalog.parse(bundledCatalogJson())
 
-    private fun TestScope.viewModel() =
-        FormViewModel(DraftRepository(dao), VehicleCatalogRepository(dispatcher) { bundledCatalogJson() })
-            .also { advanceUntilIdle() }
+    /** Opens the form with [formId], or a new one. */
+    private fun TestScope.viewModel(formId: Long? = null) =
+        FormViewModel(
+            SavedStateHandle(formId?.let { mapOf(FormRoute.FORM_ID to it) } ?: emptyMap()),
+            FormRepository(dao),
+            VehicleCatalogRepository(dispatcher) { bundledCatalogJson() },
+            appScope = this,
+        ).also { advanceUntilIdle() }
 
     private fun FormViewModel.pickVehicle(maker: String, model: String, variant: String) {
         onMakerSelect(maker)
@@ -57,6 +64,9 @@ class FormViewModelTest {
     }
 
     private val FormViewModel.state get() = uiState.value
+
+    /** Clears the ViewModel the way the framework does when its screen closes. */
+    private fun FormViewModel.close() = ViewModelStore().apply { put("form", this@close) }.clear()
 
     private fun FormViewModel.fillOwner() {
         onTextChange(Form20Field.OwnerName, "Ravi Kumar")
@@ -76,23 +86,35 @@ class FormViewModelTest {
     // Loading
 
     @Test
-    fun `starts with a blank form on the first step when there is no draft`() = runTest(dispatcher) {
+    fun `a new form starts blank on the first step`() = runTest(dispatcher) {
+        dao.insert(formEntity(ownerName = "Someone else"))
         val vm = viewModel()
         assertFalse(vm.state.isLoading)
         assertEquals(Form20(), vm.state.form)
         assertEquals(FormStep.Owner, vm.state.step)
+        assertEquals(Form20Field.OwnerName, vm.state.focusField)
     }
 
     @Test
-    fun `resumes the latest in-progress draft`() = runTest(dispatcher) {
-        dao.insert(entity(ownerName = "Old", updatedAt = 1))
-        dao.insert(entity(ownerName = "Latest", step = FormStep.Vehicle.name, updatedAt = 2))
-        dao.insert(entity(ownerName = "Done", completed = true, updatedAt = 3))
+    fun `opens the requested form where it was left`() = runTest(dispatcher) {
+        dao.insert(formEntity(ownerName = "Other"))
+        val id = dao.insert(formEntity(ownerName = "Ravi", step = FormStep.Vehicle.name))
 
-        val vm = viewModel()
+        val vm = viewModel(id)
 
-        assertEquals("Latest", vm.state.form.owner.name)
+        assertEquals("Ravi", vm.state.form.owner.name)
         assertEquals(FormStep.Vehicle, vm.state.step)
+        assertNull(vm.state.focusField)
+    }
+
+    @Test
+    fun `opening a form without editing it does not rewrite it`() = runTest(dispatcher) {
+        val id = dao.insert(formEntity(ownerName = "Ravi", updatedAt = 1))
+
+        viewModel(id).close()
+        advanceUntilIdle()
+
+        assertEquals(1, dao.rows.single().updatedAt)
     }
 
     // Next
@@ -323,8 +345,8 @@ class FormViewModelTest {
 
     @Test
     fun `an invalid spec on next opens the specs for editing`() = runTest(dispatcher) {
-        dao.insert(
-            entity(ownerName = "Ravi", step = FormStep.Vehicle.name, updatedAt = 1).copy(
+        val id = dao.insert(
+            formEntity(ownerName = "Ravi", step = FormStep.Vehicle.name).copy(
                 maker = "Honda",
                 model = "Activa 6G",
                 variant = "DLX",
@@ -335,7 +357,7 @@ class FormViewModelTest {
                 unladenWeight = "106",
             ),
         )
-        val vm = viewModel()
+        val vm = viewModel(id)
         assertFalse(vm.state.isEditingSpecs)
 
         vm.onNext()
@@ -376,12 +398,12 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `vehicle selection survives in the saved draft`() = runTest(dispatcher) {
+    fun `vehicle selection survives in the saved form`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.pickVehicle("TVS", "iQube", "2.2 kWh")
         advanceUntilIdle()
 
-        val resumed = viewModel()
+        val resumed = viewModel(dao.rows.single().id)
 
         assertEquals(vm.state.form.vehicle, resumed.state.form.vehicle)
     }
@@ -410,14 +432,14 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `lowercase chassis and engine are accepted and saved uppercased on finish`() = runTest(dispatcher) {
+    fun `lowercase chassis and engine are accepted and saved uppercased on submit`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         vm.onTextChange(Form20Field.ChassisNumber, "ma1ta2b3c4d567890")
         vm.onTextChange(Form20Field.EngineNumber, "jf50e1234567")
         vm.onEditStep(FormStep.Review)
 
-        vm.onFinish()
+        vm.onSubmit()
         advanceUntilIdle()
 
         val row = dao.rows.single()
@@ -461,99 +483,79 @@ class FormViewModelTest {
         vm.onHypothecatedChange(true)
         vm.onHypothecatedChange(false)
         advanceUntilIdle()
+        vm.close()
+        advanceUntilIdle()
         assertTrue(dao.rows.isEmpty())
     }
 
-    // Finish
+    @Test
+    fun `leaving before the debounce still saves the last edit`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.OwnerName, "Ravi")
+
+        vm.close() // The screen closes before the debounced save fires.
+        advanceUntilIdle()
+
+        assertEquals("Ravi", dao.rows.single().ownerName)
+    }
+
+    // Submit
 
     @Test
-    fun `finish with an invalid form jumps to the first step with an error`() = runTest(dispatcher) {
+    fun `submit with an invalid form jumps to the first step with an error`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         vm.onTextChange(Form20Field.EngineNumber, "")
         vm.onEditStep(FormStep.Review)
 
-        vm.onFinish()
+        vm.onSubmit()
 
         assertEquals(FormStep.Vehicle, vm.state.step)
         assertEquals(Form20Field.EngineNumber, vm.state.focusField)
     }
 
     @Test
-    fun `finish completes the draft, normalized, and starts a new form`() = runTest(dispatcher) {
+    fun `submit saves the form normalized and submitted, then closes`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         vm.onTextChange(Form20Field.OwnerName, "  Ravi Kumar ")
         vm.onEditStep(FormStep.Review)
 
-        vm.onFinish()
+        vm.onSubmit()
         advanceUntilIdle()
 
         val row = dao.rows.single()
-        assertTrue(row.completed)
+        assertTrue(row.submitted)
         assertEquals("Ravi Kumar", row.ownerName)
-        assertEquals(Form20(), vm.state.form)
-        assertEquals(FormStep.Owner, vm.state.step)
-        assertTrue(vm.state.showCompletedMessage)
-        assertEquals(Form20Field.OwnerName, vm.state.focusField)
+        assertEquals(FormStep.Review.name, row.step)
+        assertTrue(vm.state.isClosed)
     }
 
     @Test
-    fun `finishing right after typing does not leave a duplicate draft`() = runTest(dispatcher) {
+    fun `submitting a saved, unchanged form marks it submitted`() = runTest(dispatcher) {
+        val first = viewModel()
+        first.fillAll()
+        first.onEditStep(FormStep.Review)
+        advanceUntilIdle()
+        val id = dao.rows.single().id
+
+        viewModel(id).onSubmit()
+        advanceUntilIdle()
+
+        assertTrue(dao.rows.single().submitted)
+    }
+
+    @Test
+    fun `submitting right after typing does not leave a duplicate form`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         advanceUntilIdle()
         vm.onTextChange(Form20Field.EngineNumber, "JF50E7654321")
 
-        vm.onFinish() // Before the debounced save fires.
+        vm.onSubmit() // Before the debounced save fires.
         advanceUntilIdle()
 
         assertEquals(1, dao.rows.size)
-        assertTrue(dao.rows.single().completed)
+        assertTrue(dao.rows.single().submitted)
     }
-
-    private fun entity(
-        ownerName: String,
-        step: String = FormStep.Owner.name,
-        completed: Boolean = false,
-        updatedAt: Long,
-    ) = Form20DraftEntity(
-        ownerName = ownerName,
-        mobile = "",
-        pinCode = "",
-        maker = "",
-        model = "",
-        variant = "",
-        fuelType = null,
-        bodyType = null,
-        cubicCapacity = "",
-        seatingCapacity = "",
-        unladenWeight = "",
-        chassisNumber = "",
-        engineNumber = "",
-        isHypothecated = false,
-        financierName = "",
-        insurancePolicyNumber = "",
-        insuranceValidUntil = null,
-        step = step,
-        completed = completed,
-        updatedAt = updatedAt,
-    )
-}
-
-private class FakeDraftDao : Form20DraftDao {
-    val rows = mutableListOf<Form20DraftEntity>()
-
-    override suspend fun insert(draft: Form20DraftEntity): Long {
-        val id = (rows.maxOfOrNull { it.id } ?: 0) + 1
-        rows += draft.copy(id = id)
-        return id
-    }
-
-    override suspend fun update(draft: Form20DraftEntity) {
-        rows[rows.indexOfFirst { it.id == draft.id }] = draft
-    }
-
-    override suspend fun latestInProgress() =
-        rows.filter { !it.completed }.maxByOrNull { it.updatedAt }
 }

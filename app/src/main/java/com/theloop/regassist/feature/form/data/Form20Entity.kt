@@ -4,8 +4,8 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "form20_drafts")
-data class Form20DraftEntity(
+@Entity(tableName = "forms")
+data class Form20Entity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val ownerName: String,
     val mobile: String,
@@ -30,6 +30,6 @@ data class Form20DraftEntity(
     val insuranceValidUntil: Long?,
     /** [com.theloop.regassist.feature.form.domain.FormStep] name, so reordering steps is safe. */
     val step: String,
-    val completed: Boolean,
+    val submitted: Boolean,
     val updatedAt: Long,
 )

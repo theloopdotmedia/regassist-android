@@ -1,8 +1,10 @@
 package com.theloop.regassist.feature.form.ui
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.theloop.regassist.feature.form.data.DraftRepository
+import com.theloop.regassist.core.data.ApplicationScope
+import com.theloop.regassist.feature.form.data.FormRepository
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
 import com.theloop.regassist.feature.form.data.VehicleVariant
@@ -12,6 +14,7 @@ import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.Form20Validator
+import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.VehicleDetails
@@ -19,13 +22,13 @@ import com.theloop.regassist.feature.form.domain.normalized
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,34 +46,52 @@ data class FormUiState(
     /** Whether the vehicle specs are shown as editable fields instead of read-only values. */
     val isEditingSpecs: Boolean = false,
     val isLoading: Boolean = true,
-    val isFinishing: Boolean = false,
-    val showCompletedMessage: Boolean = false,
+    val isSubmitting: Boolean = false,
+    /** Set once the form is submitted, so the screen can close. */
+    val isClosed: Boolean = false,
 )
 
+/** Opens the form with [FormRoute.formId], or a new one. */
 @HiltViewModel
 class FormViewModel @Inject constructor(
-    private val drafts: DraftRepository,
+    savedStateHandle: SavedStateHandle,
+    private val forms: FormRepository,
     private val catalogs: VehicleCatalogRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FormUiState())
     val uiState: StateFlow<FormUiState> = _uiState.asStateFlow()
 
-    private var draftId: Long? = null
+    private var formId: Long? = savedStateHandle.get<Long>(FormRoute.FORM_ID)?.takeIf { it != FormRoute.NEW }
+    private var submitted = false
 
-    // Serializes draft writes so finishing a form can't race a pending auto-save.
+    // What's in the database, so unchanged forms aren't rewritten (which would reorder the list).
+    private var lastSaved = SaveSnapshot(Form20(), FormStep.Owner, submitted = false)
+
+    // Serializes writes so submitting can't race a pending auto-save.
     private val saveLock = Mutex()
 
     init {
         viewModelScope.launch {
             val catalog = catalogs.catalog()
-            drafts.latestInProgress()?.let { draft ->
-                draftId = draft.id
-                _uiState.update { it.copy(form = draft.form, step = draft.step) }
+            formId?.let { forms.get(it) }?.let { saved ->
+                submitted = saved.status == FormStatus.Submitted
+                lastSaved = SaveSnapshot(saved.form, saved.step, submitted)
+                _uiState.update { it.copy(form = saved.form, step = saved.step) }
             }
-            _uiState.update { it.copy(catalog = catalog, isLoading = false) }
+            _uiState.update {
+                // A new form is ready for typing straight away.
+                it.copy(catalog = catalog, isLoading = false, focusField = Form20Field.OwnerName.takeIf { formId == null })
+            }
             autoSave()
         }
+    }
+
+    // Leaving within the debounce window would lose the last edits, so save once more on a
+    // scope that outlives this screen.
+    override fun onCleared() {
+        appScope.launch { saveCurrent() }
     }
 
     fun onTextChange(field: Form20Field, value: String) {
@@ -181,14 +202,10 @@ class FormViewModel @Inject constructor(
         _uiState.update { it.copy(focusField = null) }
     }
 
-    fun onCompletedMessageShown() {
-        _uiState.update { it.copy(showCompletedMessage = false) }
-    }
-
-    /** Marks the draft complete and starts a new, blank form, ready for typing. */
-    fun onFinish() {
+    /** Marks the form submitted, after checking every step, then closes it. */
+    fun onSubmit() {
         val state = _uiState.value
-        if (state.isFinishing) return
+        if (state.isSubmitting) return
         val errors = Form20Validator.validate(state.form)
         if (errors.isNotEmpty()) {
             val step = FormStep.entries.first { step -> step.fields.any { it in errors } }
@@ -202,17 +219,11 @@ class FormViewModel @Inject constructor(
             }
             return
         }
-        _uiState.update { it.copy(isFinishing = true) }
+        _uiState.update { it.copy(isSubmitting = true, form = it.form.normalized(), step = FormStep.Review) }
         viewModelScope.launch {
-            saveLock.withLock {
-                drafts.save(draftId, _uiState.value.form.normalized(), FormStep.Review, completed = true)
-                draftId = null
-                _uiState.value = FormUiState(
-                    isLoading = false,
-                    showCompletedMessage = true,
-                    focusField = Form20Field.OwnerName,
-                )
-            }
+            submitted = true
+            saveCurrent()
+            _uiState.update { it.copy(isSubmitting = false, isClosed = true) }
         }
     }
 
@@ -221,16 +232,18 @@ class FormViewModel @Inject constructor(
         _uiState
             .map { it.form to it.step }
             .distinctUntilChanged()
-            .drop(1) // The loaded state is already saved.
             .debounce(AUTO_SAVE_DEBOUNCE_MS)
             .collect { saveCurrent() }
     }
 
-    // Reads the latest state under the lock, so a save queued behind onFinish sees the reset form.
+    // Reads the latest state under the lock, so queued saves never write stale data.
+    // A new form isn't stored until something is typed.
     private suspend fun saveCurrent() = saveLock.withLock {
         val state = _uiState.value
-        if (draftId == null && state.form == Form20()) return@withLock
-        draftId = drafts.save(draftId, state.form, state.step)
+        val current = SaveSnapshot(state.form, state.step, submitted)
+        if (current == lastSaved) return@withLock
+        formId = forms.save(formId, state.form, state.step, submitted)
+        lastSaved = current
     }
 
     private fun moveFocus(field: Form20Field) {
@@ -283,6 +296,8 @@ private fun Map<Form20Field, FieldError>.hasSpecError() = keys.any { it in SpecF
 /** Keeps chassis and engine numbers, which don't depend on the chosen model. */
 private fun VehicleDetails.withIdentityOf(previous: VehicleDetails) =
     copy(chassisNumber = previous.chassisNumber, engineNumber = previous.engineNumber)
+
+private data class SaveSnapshot(val form: Form20, val step: FormStep, val submitted: Boolean)
 
 private fun Map<Form20Field, FieldError>.revalidated(field: Form20Field, form: Form20) =
     when (val error = Form20Validator.validate(form)[field]) {

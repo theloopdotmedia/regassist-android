@@ -4,8 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.theloop.regassist.core.ui.theme.RegiSureTheme
+import com.theloop.regassist.feature.form.ui.FormRoute
 import com.theloop.regassist.feature.form.ui.FormScreen
+import com.theloop.regassist.feature.home.ui.HomeRoute
+import com.theloop.regassist.feature.home.ui.HomeScreen
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -15,7 +21,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RegiSureTheme {
-                FormScreen()
+                val navController = rememberNavController()
+                NavHost(navController, startDestination = HomeRoute) {
+                    composable<HomeRoute> {
+                        HomeScreen(
+                            onOpenForm = { navController.navigate(FormRoute(it)) },
+                            onNewForm = { navController.navigate(FormRoute()) },
+                        )
+                    }
+                    composable<FormRoute> {
+                        FormScreen(onClose = { navController.popBackStack() })
+                    }
+                }
             }
         }
     }

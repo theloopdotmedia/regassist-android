@@ -5,6 +5,30 @@
     <string name="step_progress">Step %1$d of %2$d</string>
     <string name="no_matches">No matches</string>
 
+    <!-- Home -->
+    <string name="home_title">Forms</string>
+    <string name="search_hint">Search name, chassis or mobile</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="filter_all">All</string>
+    <string name="filter_with_count">%1$s · %2$d</string>
+    <string name="status_draft">Draft</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_submitted">Submitted</string>
+    <string name="action_new_form">New form</string>
+    <string name="unnamed_owner">Unnamed owner</string>
+    <string name="model_not_selected">Model not selected</string>
+    <string name="chassis_masked">Chassis ···%1$s</string>
+    <string name="chassis_missing">No chassis number yet</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_close_form">Close form</string>
+    <string name="form_deleted">Form deleted</string>
+    <string name="action_undo">Undo</string>
+    <string name="empty_title">No forms yet</string>
+    <string name="empty_message">Start a Form 20 for your first customer. Your progress saves as you type, so you can finish later.</string>
+    <string name="action_start_first_form">Start a new form</string>
+    <string name="no_results_title">No matching forms</string>
+    <string name="no_results_message">Try a different name, chassis or mobile number, or clear the filter.</string>
+
     <!-- Form wizard -->
     <string name="step_owner">Owner</string>
     <string name="step_vehicle">Vehicle</string>
@@ -12,9 +36,8 @@
     <string name="step_review">Review</string>
     <string name="action_next">Next</string>
     <string name="action_back">Back</string>
-    <string name="action_finish">Finish</string>
+    <string name="action_submit">Mark as submitted</string>
     <string name="action_edit">Edit</string>
-    <string name="form_completed">Form completed. Starting a new one.</string>
 
     <string name="section_owner">Owner details</string>
     <string name="section_vehicle">Vehicle details</string>
