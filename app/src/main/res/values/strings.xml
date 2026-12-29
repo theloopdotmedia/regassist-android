@@ -5,6 +5,32 @@
     <string name="step_progress">Step %1$d of %2$d</string>
     <string name="no_matches">No matches</string>
 
+    <!-- Review outputs -->
+    <string name="review_ready">All details are valid. Share the PDF or copy them into Vahan.</string>
+    <string name="review_submitted">Marked as submitted. You can still share the PDF or copy details.</string>
+    <plurals name="review_errors">
+        <item quantity="one">%d field needs attention before this form is ready</item>
+        <item quantity="other">%d fields need attention before this form is ready</item>
+    </plurals>
+    <string name="action_fix">Fix</string>
+    <string name="section_outputs">Share &amp; copy</string>
+    <string name="action_share_pdf">Share Form 20 PDF</string>
+    <string name="action_vahan_copy">Vahan copy mode</string>
+    <string name="action_done">Done</string>
+    <string name="vahan_title">Vahan copy mode</string>
+    <string name="vahan_hint">Fields are in the order Vahan asks for them. Tap a row to copy its value.</string>
+    <string name="vahan_copied">%1$s copied</string>
+    <string name="cd_copied">Copied</string>
+    <string name="cd_close_vahan">Close Vahan copy mode</string>
+    <string name="pdf_title">Form 20</string>
+    <string name="pdf_rule">[See Rule 47]</string>
+    <string name="pdf_subtitle">Form of application for registration of a motor vehicle</string>
+    <string name="pdf_section_finance_insurance">Hypothecation &amp; insurance</string>
+    <string name="pdf_owner_signature">Signature of the owner</string>
+    <string name="pdf_dealer_signature">Signature and stamp of the dealer</string>
+    <string name="pdf_date">Date</string>
+    <string name="pdf_note">Prepared with RegiSure on %1$s. Details not captured here, such as address and relation, must be completed on the official Form 20.</string>
+
     <!-- Scanner -->
     <string name="scan_chassis_title">Scan chassis number</string>
     <string name="scan_chassis_hint">Fit the 17-character chassis number inside the frame</string>

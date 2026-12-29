@@ -561,6 +561,39 @@ class FormViewModelTest {
     }
 
     @Test
+    fun `fix errors on review jumps to the first invalid field`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.fillAll()
+        vm.onTextChange(Form20Field.Mobile, "123")
+        vm.onEditStep(FormStep.Review)
+
+        vm.onFixErrors()
+
+        assertEquals(FormStep.Owner, vm.state.step)
+        assertEquals(Form20Field.Mobile, vm.state.focusField)
+        assertEquals(FieldError.InvalidFormat, vm.state.errors[Form20Field.Mobile])
+    }
+
+    @Test
+    fun `fix errors does nothing on a valid form`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.fillAll()
+        vm.onEditStep(FormStep.Review)
+
+        vm.onFixErrors()
+
+        assertEquals(FormStep.Review, vm.state.step)
+        assertTrue(vm.state.errors.isEmpty())
+    }
+
+    @Test
+    fun `a reopened submitted form says so`() = runTest(dispatcher) {
+        val id = dao.insert(formEntity(ownerName = "Ravi", step = FormStep.Review.name, submitted = true))
+        assertTrue(viewModel(id).state.isSubmitted)
+        assertFalse(viewModel().state.isSubmitted)
+    }
+
+    @Test
     fun `submit saves the form normalized and submitted, then closes`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
@@ -574,6 +607,7 @@ class FormViewModelTest {
         assertTrue(row.submitted)
         assertEquals("Ravi Kumar", row.ownerName)
         assertEquals(FormStep.Review.name, row.step)
+        assertTrue(vm.state.isSubmitted)
         assertTrue(vm.state.isClosed)
     }
 

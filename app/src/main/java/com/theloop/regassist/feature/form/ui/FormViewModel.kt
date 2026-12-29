@@ -49,6 +49,8 @@ data class FormUiState(
     val scanField: Form20Field? = null,
     val isLoading: Boolean = true,
     val isSubmitting: Boolean = false,
+    /** Whether the form was marked as submitted, now or in an earlier session. */
+    val isSubmitted: Boolean = false,
     /** Set once the form is submitted, so the screen can close. */
     val isClosed: Boolean = false,
 )
@@ -80,7 +82,7 @@ class FormViewModel @Inject constructor(
             formId?.let { forms.get(it) }?.let { saved ->
                 submitted = saved.status == FormStatus.Submitted
                 lastSaved = SaveSnapshot(saved.form, saved.step, submitted)
-                _uiState.update { it.copy(form = saved.form, step = saved.step) }
+                _uiState.update { it.copy(form = saved.form, step = saved.step, isSubmitted = submitted) }
             }
             _uiState.update {
                 // A new form is ready for typing straight away.
@@ -225,25 +227,34 @@ class FormViewModel @Inject constructor(
     fun onSubmit() {
         val state = _uiState.value
         if (state.isSubmitting) return
-        val errors = Form20Validator.validate(state.form)
-        if (errors.isNotEmpty()) {
-            val step = FormStep.entries.first { step -> step.fields.any { it in errors } }
-            _uiState.update {
-                it.copy(
-                    step = step,
-                    errors = errors,
-                    focusField = step.fields.first { field -> field in errors },
-                    isEditingSpecs = it.isEditingSpecs || errors.hasSpecError(),
-                )
-            }
-            return
-        }
+        if (showFirstError()) return
         _uiState.update { it.copy(isSubmitting = true, form = it.form.normalized(), step = FormStep.Review) }
         viewModelScope.launch {
             submitted = true
             saveCurrent()
-            _uiState.update { it.copy(isSubmitting = false, isClosed = true) }
+            _uiState.update { it.copy(isSubmitting = false, isSubmitted = true, isClosed = true) }
         }
+    }
+
+    /** Takes the user to the first invalid field, from Review. */
+    fun onFixErrors() {
+        showFirstError()
+    }
+
+    /** Shows every error and jumps to the first one's step and field. False if the form is valid. */
+    private fun showFirstError(): Boolean {
+        val errors = Form20Validator.validate(_uiState.value.form)
+        if (errors.isEmpty()) return false
+        val step = FormStep.entries.first { step -> step.fields.any { it in errors } }
+        _uiState.update {
+            it.copy(
+                step = step,
+                errors = errors,
+                focusField = step.fields.first { field -> field in errors },
+                isEditingSpecs = it.isEditingSpecs || errors.hasSpecError(),
+            )
+        }
+        return true
     }
 
     @OptIn(FlowPreview::class)

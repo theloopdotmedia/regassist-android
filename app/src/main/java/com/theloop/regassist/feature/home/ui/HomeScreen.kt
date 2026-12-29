@@ -1,6 +1,5 @@
 package com.theloop.regassist.feature.home.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +50,6 @@ import com.theloop.regassist.core.ui.EmptyState
 import com.theloop.regassist.core.ui.PreviewSurface
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.StatusChip
-import com.theloop.regassist.core.ui.StatusTone
 import com.theloop.regassist.core.ui.ThemePreviews
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.data.SavedForm
@@ -60,6 +58,8 @@ import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.VehicleDetails
+import com.theloop.regassist.feature.form.ui.label
+import com.theloop.regassist.feature.form.ui.tone
 import kotlinx.coroutines.launch
 
 @Composable
@@ -312,21 +312,6 @@ private fun FormCard(saved: SavedForm, onClick: () -> Unit) {
         }
     }
 }
-
-@get:StringRes
-private val FormStatus.label: Int
-    get() = when (this) {
-        FormStatus.Draft -> R.string.status_draft
-        FormStatus.Ready -> R.string.status_ready
-        FormStatus.Submitted -> R.string.status_submitted
-    }
-
-private val FormStatus.tone: StatusTone
-    get() = when (this) {
-        FormStatus.Draft -> StatusTone.Neutral
-        FormStatus.Ready -> StatusTone.Info
-        FormStatus.Submitted -> StatusTone.Success
-    }
 
 @ThemePreviews
 @Composable

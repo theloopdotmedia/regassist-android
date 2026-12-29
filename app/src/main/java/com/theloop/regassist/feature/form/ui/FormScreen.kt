@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,31 +21,38 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.R
+import com.theloop.regassist.core.scan.TextScanner
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
 import com.theloop.regassist.core.ui.theme.Spacing
+import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.bestScanMatch
-import com.theloop.regassist.feature.form.domain.Form20Field
-import com.theloop.regassist.core.scan.TextScanner
-import androidx.compose.foundation.layout.Box
+import com.theloop.regassist.feature.form.share.exportForm20Pdf
+import com.theloop.regassist.feature.form.share.shareForm20Pdf
+import kotlinx.coroutines.launch
 
 private const val TRANSITION_MS = 250
 
@@ -65,6 +73,11 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
     }
 
     if (state.isLoading) return
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSharing by remember { mutableStateOf(false) }
+    var showVahanCopy by rememberSaveable { mutableStateOf(false) }
 
     val fieldContext = FormFieldContext(
         errors = state.errors,
@@ -113,7 +126,13 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    if (state.step == FormStep.Review) {
+                    if (state.step == FormStep.Review && state.isSubmitted) {
+                        PrimaryButton(
+                            text = stringResource(R.string.action_done),
+                            onClick = onClose,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else if (state.step == FormStep.Review) {
                         PrimaryButton(
                             text = stringResource(R.string.action_submit),
                             onClick = viewModel::onSubmit,
@@ -173,7 +192,24 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                             onHypothecatedChange = viewModel::onHypothecatedChange,
                             onValidityChange = viewModel::onValidityChange,
                         )
-                        FormStep.Review -> ReviewStep(state.form, viewModel::onEditStep)
+                        FormStep.Review -> ReviewStep(
+                        draft = state.form,
+                        isSubmitted = state.isSubmitted,
+                        isSharing = isSharing,
+                        onEdit = viewModel::onEditStep,
+                        onFixErrors = viewModel::onFixErrors,
+                        onSharePdf = {
+                            scope.launch {
+                                isSharing = true
+                                try {
+                                    shareForm20Pdf(context, exportForm20Pdf(context, state.form))
+                                } finally {
+                                    isSharing = false
+                                }
+                            }
+                        },
+                        onVahanCopy = { showVahanCopy = true },
+                    )
                     }
                 }
                 // Runs inside the step's own content, so the target field is composed before it's focused.
@@ -185,6 +221,9 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                     }
                 }
             }
+        }
+        if (showVahanCopy) {
+            VahanCopyScreen(form = state.form, onClose = { showVahanCopy = false })
         }
         // Over the form, so it keeps its place while the camera is open.
         state.scanField?.let { field ->

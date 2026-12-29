@@ -182,6 +182,27 @@ internal val BodyType.label: Int
     }
 
 @get:StringRes
+internal val Form20Field.label: Int
+    get() = when (this) {
+        Form20Field.OwnerName -> R.string.label_owner_name
+        Form20Field.Mobile -> R.string.label_mobile
+        Form20Field.PinCode -> R.string.label_pin_code
+        Form20Field.Maker -> R.string.label_maker
+        Form20Field.Model -> R.string.label_model
+        Form20Field.Variant -> R.string.label_variant
+        Form20Field.FuelType -> R.string.label_fuel_type
+        Form20Field.BodyType -> R.string.label_body_type
+        Form20Field.CubicCapacity -> R.string.label_cubic_capacity
+        Form20Field.SeatingCapacity -> R.string.label_seating_capacity
+        Form20Field.UnladenWeight -> R.string.label_unladen_weight
+        Form20Field.ChassisNumber -> R.string.label_chassis
+        Form20Field.EngineNumber -> R.string.label_engine
+        Form20Field.FinancierName -> R.string.label_financier
+        Form20Field.InsurancePolicyNumber -> R.string.label_policy_number
+        Form20Field.InsuranceValidity -> R.string.label_valid_until
+    }
+
+@get:StringRes
 internal val FormStep.label: Int
     get() = when (this) {
         FormStep.Owner -> R.string.step_owner
