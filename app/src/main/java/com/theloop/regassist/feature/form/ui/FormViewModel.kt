@@ -3,11 +3,18 @@ package com.theloop.regassist.feature.form.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.theloop.regassist.feature.form.data.DraftRepository
+import com.theloop.regassist.feature.form.data.VehicleCatalog
+import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
+import com.theloop.regassist.feature.form.data.VehicleVariant
+import com.theloop.regassist.feature.form.data.cubicCapacityText
+import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.Form20Validator
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.VehicleDetails
 import com.theloop.regassist.feature.form.domain.normalized
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -32,6 +39,9 @@ data class FormUiState(
     val errors: Map<Form20Field, FieldError> = emptyMap(),
     /** One-shot request for the UI to scroll to and focus a field. */
     val focusField: Form20Field? = null,
+    val catalog: VehicleCatalog = VehicleCatalog(emptyList()),
+    /** Whether the vehicle specs are shown as editable fields instead of read-only values. */
+    val isEditingSpecs: Boolean = false,
     val isLoading: Boolean = true,
     val isFinishing: Boolean = false,
     val showCompletedMessage: Boolean = false,
@@ -40,6 +50,7 @@ data class FormUiState(
 @HiltViewModel
 class FormViewModel @Inject constructor(
     private val drafts: DraftRepository,
+    private val catalogs: VehicleCatalogRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FormUiState())
@@ -52,11 +63,12 @@ class FormViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            val catalog = catalogs.catalog()
             drafts.latestInProgress()?.let { draft ->
                 draftId = draft.id
                 _uiState.update { it.copy(form = draft.form, step = draft.step) }
             }
-            _uiState.update { it.copy(isLoading = false) }
+            _uiState.update { it.copy(catalog = catalog, isLoading = false) }
             autoSave()
         }
     }
@@ -69,6 +81,57 @@ class FormViewModel @Inject constructor(
         updateForm(Form20Field.InsuranceValidity) {
             it.copy(insurance = it.insurance.copy(validUntil = date))
         }
+    }
+
+    // Choosing a maker or model clears everything below it, since it no longer applies.
+    fun onMakerSelect(maker: String) {
+        if (maker == _uiState.value.form.vehicle.maker) return moveFocus(Form20Field.Model)
+        selectVehicle(Form20Field.Model) { VehicleDetails(maker = maker) }
+    }
+
+    fun onModelSelect(model: String) {
+        if (model == _uiState.value.form.vehicle.model) return moveFocus(Form20Field.Variant)
+        selectVehicle(Form20Field.Variant) { VehicleDetails(maker = it.maker, model = model) }
+    }
+
+    /** Fills the specs from the catalog, replacing any manual edits. */
+    fun onVariantSelect(variant: VehicleVariant) {
+        selectVehicle(Form20Field.ChassisNumber) {
+            VehicleDetails(
+                maker = it.maker,
+                model = it.model,
+                variant = variant.name,
+                fuelType = variant.fuelType,
+                bodyType = variant.bodyType,
+                cubicCapacity = variant.cubicCapacityText(),
+                seatingCapacity = variant.seatingCapacity.toString(),
+                unladenWeight = variant.unladenWeightKg.toString(),
+            )
+        }
+    }
+
+    fun onEditSpecs() {
+        _uiState.update { state ->
+            val electric = state.form.vehicle.fuelType == FuelType.Electric
+            state.copy(
+                isEditingSpecs = true,
+                focusField = if (electric) Form20Field.SeatingCapacity else Form20Field.CubicCapacity,
+            )
+        }
+    }
+
+    fun onFuelTypeChange(fuelType: FuelType) {
+        updateForm(Form20Field.FuelType) { it.copy(vehicle = it.vehicle.copy(fuelType = fuelType)) }
+        // Cubic capacity's rule depends on the fuel type.
+        _uiState.update {
+            if (Form20Field.CubicCapacity in it.errors) {
+                it.copy(errors = it.errors.revalidated(Form20Field.CubicCapacity, it.form))
+            } else it
+        }
+    }
+
+    fun onBodyTypeChange(bodyType: BodyType) {
+        updateForm(Form20Field.BodyType) { it.copy(vehicle = it.vehicle.copy(bodyType = bodyType)) }
     }
 
     fun onHypothecatedChange(isHypothecated: Boolean) {
@@ -97,6 +160,7 @@ class FormViewModel @Inject constructor(
                 it.copy(
                     errors = it.errors + stepErrors,
                     focusField = state.step.fields.first { field -> field in stepErrors },
+                    isEditingSpecs = it.isEditingSpecs || stepErrors.hasSpecError(),
                 )
             }
             return
@@ -133,6 +197,7 @@ class FormViewModel @Inject constructor(
                     step = step,
                     errors = errors,
                     focusField = step.fields.first { field -> field in errors },
+                    isEditingSpecs = it.isEditingSpecs || errors.hasSpecError(),
                 )
             }
             return
@@ -168,6 +233,26 @@ class FormViewModel @Inject constructor(
         draftId = drafts.save(draftId, state.form, state.step)
     }
 
+    private fun moveFocus(field: Form20Field) {
+        _uiState.update { it.copy(focusField = field) }
+    }
+
+    private fun selectVehicle(
+        next: Form20Field,
+        change: (VehicleDetails) -> VehicleDetails,
+    ) {
+        _uiState.update { state ->
+            val form = state.form.copy(vehicle = change(state.form.vehicle).withIdentityOf(state.form.vehicle))
+            state.copy(
+                form = form,
+                // The picked field is now valid and the ones below it start fresh.
+                errors = state.errors - VehicleSelectionFields,
+                focusField = next,
+                isEditingSpecs = false,
+            )
+        }
+    }
+
     private fun updateForm(field: Form20Field, change: (Form20) -> Form20) {
         _uiState.update { state ->
             val form = change(state.form)
@@ -180,6 +265,24 @@ class FormViewModel @Inject constructor(
         const val AUTO_SAVE_DEBOUNCE_MS = 400L
     }
 }
+
+private val SpecFields = setOf(
+    Form20Field.FuelType,
+    Form20Field.BodyType,
+    Form20Field.CubicCapacity,
+    Form20Field.SeatingCapacity,
+    Form20Field.UnladenWeight,
+)
+
+// The maker, model and variant, plus the specs that a variant fills in.
+private val VehicleSelectionFields =
+    setOf(Form20Field.Maker, Form20Field.Model, Form20Field.Variant) + SpecFields
+
+private fun Map<Form20Field, FieldError>.hasSpecError() = keys.any { it in SpecFields }
+
+/** Keeps chassis and engine numbers, which don't depend on the chosen model. */
+private fun VehicleDetails.withIdentityOf(previous: VehicleDetails) =
+    copy(chassisNumber = previous.chassisNumber, engineNumber = previous.engineNumber)
 
 private fun Map<Form20Field, FieldError>.revalidated(field: Form20Field, form: Form20) =
     when (val error = Form20Validator.validate(form)[field]) {
@@ -197,24 +300,50 @@ private fun String.filtered(field: Form20Field): String = when (field) {
     Form20Field.Mobile -> filter(Char::isDigit).take(Form20Validator.MOBILE_LENGTH)
     Form20Field.PinCode -> filter(Char::isDigit).take(Form20Validator.PIN_CODE_LENGTH)
     Form20Field.ChassisNumber -> take(Form20Validator.CHASSIS_LENGTH)
+    Form20Field.CubicCapacity -> decimalInput()
+    Form20Field.SeatingCapacity -> filter(Char::isDigit).take(MAX_SEATING_DIGITS)
+    Form20Field.UnladenWeight -> filter(Char::isDigit).take(MAX_WEIGHT_DIGITS)
     else -> this
+}
+
+private const val MAX_SEATING_DIGITS = 2
+private const val MAX_WEIGHT_DIGITS = 4
+
+/** Digits with at most one decimal point. */
+private fun String.decimalInput(): String {
+    val digitsAndDots = filter { it.isDigit() || it == '.' }
+    val dot = digitsAndDots.indexOf('.')
+    return if (dot < 0) digitsAndDots
+    else digitsAndDots.substring(0, dot + 1) + digitsAndDots.substring(dot + 1).replace(".", "")
 }
 
 private fun Form20.withText(field: Form20Field, value: String): Form20 = when (field) {
     Form20Field.OwnerName -> copy(owner = owner.copy(name = value))
     Form20Field.Mobile -> copy(owner = owner.copy(mobile = value))
     Form20Field.PinCode -> copy(owner = owner.copy(pinCode = value))
+    Form20Field.CubicCapacity -> copy(vehicle = vehicle.copy(cubicCapacity = value))
+    Form20Field.SeatingCapacity -> copy(vehicle = vehicle.copy(seatingCapacity = value))
+    Form20Field.UnladenWeight -> copy(vehicle = vehicle.copy(unladenWeight = value))
     Form20Field.ChassisNumber -> copy(vehicle = vehicle.copy(chassisNumber = value))
     Form20Field.EngineNumber -> copy(vehicle = vehicle.copy(engineNumber = value))
     Form20Field.FinancierName -> copy(finance = finance.copy(financierName = value))
     Form20Field.InsurancePolicyNumber -> copy(insurance = insurance.copy(policyNumber = value))
-    Form20Field.InsuranceValidity -> error("Validity is a date, use onValidityChange")
+    Form20Field.Maker, Form20Field.Model, Form20Field.Variant, Form20Field.FuelType,
+    Form20Field.BodyType, Form20Field.InsuranceValidity -> error("$field is picked, not typed")
 }
 
 private fun Form20.isBlank(field: Form20Field): Boolean = when (field) {
     Form20Field.OwnerName -> owner.name.isBlank()
     Form20Field.Mobile -> owner.mobile.isBlank()
     Form20Field.PinCode -> owner.pinCode.isBlank()
+    Form20Field.Maker -> vehicle.maker.isBlank()
+    Form20Field.Model -> vehicle.model.isBlank()
+    Form20Field.Variant -> vehicle.variant.isBlank()
+    Form20Field.FuelType -> vehicle.fuelType == null
+    Form20Field.BodyType -> vehicle.bodyType == null
+    Form20Field.CubicCapacity -> vehicle.cubicCapacity.isBlank()
+    Form20Field.SeatingCapacity -> vehicle.seatingCapacity.isBlank()
+    Form20Field.UnladenWeight -> vehicle.unladenWeight.isBlank()
     Form20Field.ChassisNumber -> vehicle.chassisNumber.isBlank()
     Form20Field.EngineNumber -> vehicle.engineNumber.isBlank()
     Form20Field.FinancierName -> finance.financierName.isBlank()

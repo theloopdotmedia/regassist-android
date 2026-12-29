@@ -1,0 +1,116 @@
+{
+  "makers": [
+    {
+      "name": "Hero MotoCorp",
+      "models": [
+        {
+          "name": "Splendor Plus",
+          "variants": [
+            { "name": "Drum Self Start", "fuelType": "Petrol", "cubicCapacityCc": 97.2, "seatingCapacity": 2, "unladenWeightKg": 112, "bodyType": "Motorcycle" },
+            { "name": "i3S Drum", "fuelType": "Petrol", "cubicCapacityCc": 97.2, "seatingCapacity": 2, "unladenWeightKg": 112, "bodyType": "Motorcycle" }
+          ]
+        },
+        {
+          "name": "HF Deluxe",
+          "variants": [
+            { "name": "Kick Start Drum", "fuelType": "Petrol", "cubicCapacityCc": 97.2, "seatingCapacity": 2, "unladenWeightKg": 110, "bodyType": "Motorcycle" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Honda",
+      "models": [
+        {
+          "name": "Activa 6G",
+          "variants": [
+            { "name": "Standard", "fuelType": "Petrol", "cubicCapacityCc": 109.51, "seatingCapacity": 2, "unladenWeightKg": 106, "bodyType": "Scooter" },
+            { "name": "DLX", "fuelType": "Petrol", "cubicCapacityCc": 109.51, "seatingCapacity": 2, "unladenWeightKg": 106, "bodyType": "Scooter" }
+          ]
+        },
+        {
+          "name": "Shine",
+          "variants": [
+            { "name": "Drum", "fuelType": "Petrol", "cubicCapacityCc": 123.94, "seatingCapacity": 2, "unladenWeightKg": 113, "bodyType": "Motorcycle" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TVS",
+      "models": [
+        {
+          "name": "Jupiter",
+          "variants": [
+            { "name": "Drum", "fuelType": "Petrol", "cubicCapacityCc": 113.3, "seatingCapacity": 2, "unladenWeightKg": 105, "bodyType": "Scooter" }
+          ]
+        },
+        {
+          "name": "Apache RTR 160 4V",
+          "variants": [
+            { "name": "Disc", "fuelType": "Petrol", "cubicCapacityCc": 159.7, "seatingCapacity": 2, "unladenWeightKg": 146, "bodyType": "Motorcycle" }
+          ]
+        },
+        {
+          "name": "XL100",
+          "variants": [
+            { "name": "Heavy Duty", "fuelType": "Petrol", "cubicCapacityCc": 99.7, "seatingCapacity": 2, "unladenWeightKg": 89, "bodyType": "Moped" }
+          ]
+        },
+        {
+          "name": "iQube",
+          "variants": [
+            { "name": "2.2 kWh", "fuelType": "Electric", "seatingCapacity": 2, "unladenWeightKg": 117, "bodyType": "Scooter" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bajaj",
+      "models": [
+        {
+          "name": "Pulsar 150",
+          "variants": [
+            { "name": "Single Disc", "fuelType": "Petrol", "cubicCapacityCc": 149.5, "seatingCapacity": 2, "unladenWeightKg": 148, "bodyType": "Motorcycle" }
+          ]
+        },
+        {
+          "name": "Platina 110",
+          "variants": [
+            { "name": "Drum", "fuelType": "Petrol", "cubicCapacityCc": 115.45, "seatingCapacity": 2, "unladenWeightKg": 122, "bodyType": "Motorcycle" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Royal Enfield",
+      "models": [
+        {
+          "name": "Classic 350",
+          "variants": [
+            { "name": "Redditch", "fuelType": "Petrol", "cubicCapacityCc": 349.34, "seatingCapacity": 2, "unladenWeightKg": 195, "bodyType": "Motorcycle" },
+            { "name": "Halcyon", "fuelType": "Petrol", "cubicCapacityCc": 349.34, "seatingCapacity": 2, "unladenWeightKg": 195, "bodyType": "Motorcycle" }
+          ]
+        },
+        {
+          "name": "Hunter 350",
+          "variants": [
+            { "name": "Retro", "fuelType": "Petrol", "cubicCapacityCc": 349.34, "seatingCapacity": 2, "unladenWeightKg": 177, "bodyType": "Motorcycle" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ather",
+      "models": [
+        {
+          "name": "450X",
+          "variants": [
+            { "name": "2.9 kWh", "fuelType": "Electric", "seatingCapacity": 2, "unladenWeightKg": 108, "bodyType": "Scooter" },
+            { "name": "3.7 kWh", "fuelType": "Electric", "seatingCapacity": 2, "unladenWeightKg": 111, "bodyType": "Scooter" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 package com.theloop.regassist.feature.form.data
 
+import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FinanceDetails
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.InsuranceDetails
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.VehicleDetails
@@ -28,6 +30,14 @@ private fun Form20.toEntity(id: Long, step: FormStep, completed: Boolean, update
         ownerName = owner.name,
         mobile = owner.mobile,
         pinCode = owner.pinCode,
+        maker = vehicle.maker,
+        model = vehicle.model,
+        variant = vehicle.variant,
+        fuelType = vehicle.fuelType?.name,
+        bodyType = vehicle.bodyType?.name,
+        cubicCapacity = vehicle.cubicCapacity,
+        seatingCapacity = vehicle.seatingCapacity,
+        unladenWeight = vehicle.unladenWeight,
         chassisNumber = vehicle.chassisNumber,
         engineNumber = vehicle.engineNumber,
         isHypothecated = finance.isHypothecated,
@@ -43,7 +53,18 @@ private fun Form20DraftEntity.toDraft() = Form20Draft(
     id = id,
     form = Form20(
         owner = OwnerDetails(name = ownerName, mobile = mobile, pinCode = pinCode),
-        vehicle = VehicleDetails(chassisNumber = chassisNumber, engineNumber = engineNumber),
+        vehicle = VehicleDetails(
+            maker = maker,
+            model = model,
+            variant = variant,
+            fuelType = FuelType.entries.firstOrNull { it.name == fuelType },
+            bodyType = BodyType.entries.firstOrNull { it.name == bodyType },
+            cubicCapacity = cubicCapacity,
+            seatingCapacity = seatingCapacity,
+            unladenWeight = unladenWeight,
+            chassisNumber = chassisNumber,
+            engineNumber = engineNumber,
+        ),
         finance = FinanceDetails(isHypothecated = isHypothecated, financierName = financierName),
         insurance = InsuranceDetails(
             policyNumber = insurancePolicyNumber,

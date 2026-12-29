@@ -1,18 +1,18 @@
 package com.theloop.regassist.feature.form.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.theloop.regassist.R
+import com.theloop.regassist.core.ui.LabeledValue
 import com.theloop.regassist.core.ui.SectionCard
 import com.theloop.regassist.core.ui.toDisplayString
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.normalized
 
 @Composable
@@ -25,6 +25,18 @@ internal fun ReviewStep(draft: Form20, onEdit: (FormStep) -> Unit) {
         ReviewRow(R.string.label_pin_code, form.owner.pinCode)
     }
     ReviewSection(R.string.section_vehicle, FormStep.Vehicle, onEdit) {
+        val vehicle = form.vehicle
+        ReviewRow(R.string.label_maker, vehicle.maker)
+        ReviewRow(R.string.label_model, vehicle.model)
+        ReviewRow(R.string.label_variant, vehicle.variant)
+        ReviewRow(R.string.label_fuel_type, vehicle.fuelType?.let { stringResource(it.label) }.orEmpty())
+        ReviewRow(R.string.label_body_type, vehicle.bodyType?.let { stringResource(it.label) }.orEmpty())
+        ReviewRow(
+            R.string.label_cubic_capacity,
+            if (vehicle.fuelType == FuelType.Electric) stringResource(R.string.not_applicable) else vehicle.cubicCapacity,
+        )
+        ReviewRow(R.string.label_seating_capacity, vehicle.seatingCapacity)
+        ReviewRow(R.string.label_unladen_weight, vehicle.unladenWeight)
         ReviewRow(R.string.label_chassis, form.vehicle.chassisNumber)
         ReviewRow(R.string.label_engine, form.vehicle.engineNumber)
     }
@@ -55,15 +67,5 @@ private fun ReviewSection(
 
 @Composable
 private fun ReviewRow(@StringRes label: Int, value: String) {
-    Column {
-        Text(
-            text = stringResource(label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value.ifBlank { stringResource(R.string.not_entered) },
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
+    LabeledValue(label = stringResource(label), value = value.ifBlank { stringResource(R.string.not_entered) })
 }

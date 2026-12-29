@@ -16,7 +16,21 @@ data class OwnerDetails(
     val pinCode: String = "",
 )
 
+enum class FuelType { Petrol, Electric }
+
+enum class BodyType { Motorcycle, Scooter, Moped }
+
+/** Maker, model and variant come from the catalog; specs are filled from it but can be edited. */
 data class VehicleDetails(
+    val maker: String = "",
+    val model: String = "",
+    val variant: String = "",
+    val fuelType: FuelType? = null,
+    val bodyType: BodyType? = null,
+    /** Text, so a partly typed override survives in a draft. */
+    val cubicCapacity: String = "",
+    val seatingCapacity: String = "",
+    val unladenWeight: String = "",
     val chassisNumber: String = "",
     val engineNumber: String = "",
 )
@@ -40,6 +54,12 @@ fun Form20.normalized(): Form20 = copy(
         pinCode = owner.pinCode.trim(),
     ),
     vehicle = vehicle.copy(
+        maker = vehicle.maker.trim(),
+        model = vehicle.model.trim(),
+        variant = vehicle.variant.trim(),
+        cubicCapacity = vehicle.cubicCapacity.trim(),
+        seatingCapacity = vehicle.seatingCapacity.trim(),
+        unladenWeight = vehicle.unladenWeight.trim(),
         chassisNumber = vehicle.chassisNumber.trim().uppercase(),
         engineNumber = vehicle.engineNumber.trim().uppercase(),
     ),

@@ -16,10 +16,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.VisualTransformation
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.AppDateField
+import com.theloop.regassist.core.ui.AppDropdown
+import com.theloop.regassist.core.ui.AppSearchableDropdown
 import com.theloop.regassist.core.ui.AppTextField
+import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FuelType
 import java.time.LocalDate
 
 /** Lets the screen scroll to and focus any field by its [Form20Field]. */
@@ -87,6 +91,52 @@ internal fun FormDateField(
     )
 }
 
+@Composable
+internal fun <T> FormSearchableDropdown(
+    field: Form20Field,
+    @StringRes label: Int,
+    options: List<T>,
+    selected: T?,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+    context: FormFieldContext,
+    enabled: Boolean = true,
+) {
+    AppSearchableDropdown(
+        label = stringResource(label),
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        optionLabel = optionLabel,
+        modifier = context.fieldModifier(field),
+        enabled = enabled,
+        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+    )
+}
+
+@Composable
+internal fun <T> FormDropdown(
+    field: Form20Field,
+    @StringRes label: Int,
+    options: List<T>,
+    selected: T?,
+    optionLabel: (T) -> Int,
+    onSelect: (T) -> Unit,
+    context: FormFieldContext,
+) {
+    // Resolved here because AppDropdown's optionLabel isn't composable.
+    val labels = options.associateWith { stringResource(optionLabel(it)) }
+    AppDropdown(
+        label = stringResource(label),
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        optionLabel = { labels.getValue(it) },
+        modifier = context.fieldModifier(field),
+        error = context.errors[field]?.let { stringResource(errorMessage(field, it)) },
+    )
+}
+
 // Calls onBlur only when focus actually leaves the field, not on first composition.
 @Composable
 private fun FormFieldContext.fieldModifier(field: Form20Field): Modifier {
@@ -108,9 +158,26 @@ internal fun errorMessage(field: Form20Field, error: FieldError): Int = when (er
     }
     FieldError.InvalidFormat -> when (field) {
         Form20Field.Mobile -> R.string.error_mobile
-        else -> R.string.error_pin_code
+        Form20Field.PinCode -> R.string.error_pin_code
+        Form20Field.CubicCapacity -> R.string.error_cubic_capacity
+        else -> R.string.error_positive_number
     }
 }
+
+@get:StringRes
+internal val FuelType.label: Int
+    get() = when (this) {
+        FuelType.Petrol -> R.string.fuel_petrol
+        FuelType.Electric -> R.string.fuel_electric
+    }
+
+@get:StringRes
+internal val BodyType.label: Int
+    get() = when (this) {
+        BodyType.Motorcycle -> R.string.body_motorcycle
+        BodyType.Scooter -> R.string.body_scooter
+        BodyType.Moped -> R.string.body_moped
+    }
 
 @get:StringRes
 internal val FormStep.label: Int

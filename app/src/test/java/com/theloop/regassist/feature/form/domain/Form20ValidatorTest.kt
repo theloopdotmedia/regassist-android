@@ -10,7 +10,18 @@ class Form20ValidatorTest {
 
     private val valid = Form20(
         owner = OwnerDetails(name = "R. K. Sharma", mobile = "9876543210", pinCode = "411001"),
-        vehicle = VehicleDetails(chassisNumber = "MA1TA2B3C4D567890", engineNumber = "JF50E1234567"),
+        vehicle = VehicleDetails(
+            maker = "Honda",
+            model = "Activa 6G",
+            variant = "Standard",
+            fuelType = FuelType.Petrol,
+            bodyType = BodyType.Scooter,
+            cubicCapacity = "109.51",
+            seatingCapacity = "2",
+            unladenWeight = "106",
+            chassisNumber = "MA1TA2B3C4D567890",
+            engineNumber = "JF50E1234567",
+        ),
         finance = FinanceDetails(isHypothecated = true, financierName = "HDFC Bank"),
         insurance = InsuranceDetails(policyNumber = "POL/2026/1234", validUntil = LocalDate.of(2027, 12, 31)),
     )
@@ -34,6 +45,117 @@ class Form20ValidatorTest {
         val expected = Form20Field.entries.toSet() - Form20Field.FinancierName
         assertEquals(expected, errors.keys)
         assertTrue(errors.values.all { it == FieldError.Required })
+    }
+
+    // Maker, model, variant
+
+    @Test
+    fun `maker, model and variant are accepted when picked`() {
+        listOf(Form20Field.Maker, Form20Field.Model, Form20Field.Variant).forEach {
+            assertNull(it.name, errorFor(valid, it))
+        }
+    }
+
+    @Test
+    fun `maker is required`() {
+        assertEquals(FieldError.Required, errorFor(vehicle { copy(maker = " ") }, Form20Field.Maker))
+    }
+
+    @Test
+    fun `model is required`() {
+        assertEquals(FieldError.Required, errorFor(vehicle { copy(model = "") }, Form20Field.Model))
+    }
+
+    @Test
+    fun `variant is required`() {
+        assertEquals(FieldError.Required, errorFor(vehicle { copy(variant = "") }, Form20Field.Variant))
+    }
+
+    // Fuel and body type
+
+    @Test
+    fun `fuel and body type are accepted when set`() {
+        assertNull(errorFor(valid, Form20Field.FuelType))
+        assertNull(errorFor(valid, Form20Field.BodyType))
+    }
+
+    @Test
+    fun `fuel type is required`() {
+        assertEquals(FieldError.Required, errorFor(vehicle { copy(fuelType = null) }, Form20Field.FuelType))
+    }
+
+    @Test
+    fun `body type is required`() {
+        assertEquals(FieldError.Required, errorFor(vehicle { copy(bodyType = null) }, Form20Field.BodyType))
+    }
+
+    // Cubic capacity
+
+    @Test
+    fun `cubic capacity accepts whole numbers and up to 2 decimals`() {
+        listOf("97.2", "109.51", "349", " 125 ").forEach { value ->
+            assertNull(value, errorFor(vehicle { copy(cubicCapacity = value) }, Form20Field.CubicCapacity))
+        }
+    }
+
+    @Test
+    fun `cubic capacity is required for petrol vehicles`() {
+        val form = vehicle { copy(cubicCapacity = "") }
+        assertEquals(FieldError.Required, errorFor(form, Form20Field.CubicCapacity))
+    }
+
+    @Test
+    fun `cubic capacity is not required for electric vehicles`() {
+        val form = vehicle { copy(fuelType = FuelType.Electric, cubicCapacity = "") }
+        assertNull(errorFor(form, Form20Field.CubicCapacity))
+    }
+
+    @Test
+    fun `cubic capacity that is zero, malformed or too precise is rejected`() {
+        listOf("0", "0.0", "1.234", "1.", ".5", "abc", "-100").forEach { value ->
+            val form = vehicle { copy(cubicCapacity = value) }
+            assertEquals(value, FieldError.InvalidFormat, errorFor(form, Form20Field.CubicCapacity))
+        }
+    }
+
+    // Seating capacity and unladen weight
+
+    @Test
+    fun `seating capacity accepts a whole number above 0`() {
+        assertNull(errorFor(vehicle { copy(seatingCapacity = "1") }, Form20Field.SeatingCapacity))
+    }
+
+    @Test
+    fun `seating capacity is required`() {
+        val form = vehicle { copy(seatingCapacity = "") }
+        assertEquals(FieldError.Required, errorFor(form, Form20Field.SeatingCapacity))
+    }
+
+    @Test
+    fun `seating capacity that is zero, decimal or not a number is rejected`() {
+        listOf("0", "02", "1.5", "two").forEach { value ->
+            val form = vehicle { copy(seatingCapacity = value) }
+            assertEquals(value, FieldError.InvalidFormat, errorFor(form, Form20Field.SeatingCapacity))
+        }
+    }
+
+    @Test
+    fun `unladen weight accepts a whole number above 0`() {
+        assertNull(errorFor(vehicle { copy(unladenWeight = "195") }, Form20Field.UnladenWeight))
+    }
+
+    @Test
+    fun `unladen weight is required`() {
+        val form = vehicle { copy(unladenWeight = "") }
+        assertEquals(FieldError.Required, errorFor(form, Form20Field.UnladenWeight))
+    }
+
+    @Test
+    fun `unladen weight that is zero, decimal or not a number is rejected`() {
+        listOf("0", "106.5", "106kg").forEach { value ->
+            val form = vehicle { copy(unladenWeight = value) }
+            assertEquals(value, FieldError.InvalidFormat, errorFor(form, Form20Field.UnladenWeight))
+        }
     }
 
     // Chassis / VIN

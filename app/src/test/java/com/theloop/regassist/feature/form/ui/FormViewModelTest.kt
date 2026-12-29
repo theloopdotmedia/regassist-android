@@ -3,10 +3,15 @@ package com.theloop.regassist.feature.form.ui
 import com.theloop.regassist.feature.form.data.DraftRepository
 import com.theloop.regassist.feature.form.data.Form20DraftDao
 import com.theloop.regassist.feature.form.data.Form20DraftEntity
+import com.theloop.regassist.feature.form.data.VehicleCatalog
+import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
+import com.theloop.regassist.feature.form.data.bundledCatalogJson
+import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +44,17 @@ class FormViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel() = FormViewModel(DraftRepository(dao)).also { advanceUntilIdle() }
+    private val catalog = VehicleCatalog.parse(bundledCatalogJson())
+
+    private fun TestScope.viewModel() =
+        FormViewModel(DraftRepository(dao), VehicleCatalogRepository(dispatcher) { bundledCatalogJson() })
+            .also { advanceUntilIdle() }
+
+    private fun FormViewModel.pickVehicle(maker: String, model: String, variant: String) {
+        onMakerSelect(maker)
+        onModelSelect(model)
+        onVariantSelect(catalog.variants(maker, model).first { it.name == variant })
+    }
 
     private val FormViewModel.state get() = uiState.value
 
@@ -51,6 +66,7 @@ class FormViewModelTest {
 
     private fun FormViewModel.fillAll() {
         fillOwner()
+        pickVehicle("Honda", "Activa 6G", "Standard")
         onTextChange(Form20Field.ChassisNumber, "MA1TA2B3C4D567890")
         onTextChange(Form20Field.EngineNumber, "JF50E1234567")
         onTextChange(Form20Field.InsurancePolicyNumber, "POL1234")
@@ -105,7 +121,7 @@ class FormViewModelTest {
 
         assertEquals(FormStep.Vehicle, vm.state.step)
         assertTrue(vm.state.errors.isEmpty())
-        assertEquals(Form20Field.ChassisNumber, vm.state.focusField)
+        assertEquals(Form20Field.Maker, vm.state.focusField)
     }
 
     @Test
@@ -182,6 +198,192 @@ class FormViewModelTest {
         vm.onHypothecatedChange(false)
 
         assertNull(vm.state.errors[Form20Field.FinancierName])
+    }
+
+    // Vehicle model selection
+
+    @Test
+    fun `loads the vehicle catalog`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertEquals(catalog, vm.state.catalog)
+    }
+
+    @Test
+    fun `picking each level moves focus to the next`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        vm.onMakerSelect("Honda")
+        assertEquals(Form20Field.Model, vm.state.focusField)
+
+        vm.onModelSelect("Activa 6G")
+        assertEquals(Form20Field.Variant, vm.state.focusField)
+
+        vm.onVariantSelect(catalog.variants("Honda", "Activa 6G").first())
+        assertEquals(Form20Field.ChassisNumber, vm.state.focusField)
+    }
+
+    @Test
+    fun `picking a variant fills in its specs`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+
+        val vehicle = vm.state.form.vehicle
+        assertEquals("DLX", vehicle.variant)
+        assertEquals(FuelType.Petrol, vehicle.fuelType)
+        assertEquals(BodyType.Scooter, vehicle.bodyType)
+        assertEquals("109.51", vehicle.cubicCapacity)
+        assertEquals("2", vehicle.seatingCapacity)
+        assertEquals("106", vehicle.unladenWeight)
+    }
+
+    @Test
+    fun `an electric variant leaves cubic capacity empty`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("Ather", "450X", "2.9 kWh")
+        assertEquals("", vm.state.form.vehicle.cubicCapacity)
+        assertEquals(FuelType.Electric, vm.state.form.vehicle.fuelType)
+    }
+
+    @Test
+    fun `changing the maker clears model, variant and specs but keeps chassis and engine`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.pickVehicle("Honda", "Activa 6G", "DLX")
+            vm.onTextChange(Form20Field.ChassisNumber, "MA1TA2B3C4D567890")
+            vm.onTextChange(Form20Field.EngineNumber, "JF50E1234567")
+
+            vm.onMakerSelect("TVS")
+
+            val vehicle = vm.state.form.vehicle
+            assertEquals("TVS", vehicle.maker)
+            assertEquals("", vehicle.model)
+            assertEquals("", vehicle.variant)
+            assertNull(vehicle.fuelType)
+            assertEquals("", vehicle.unladenWeight)
+            assertEquals("MA1TA2B3C4D567890", vehicle.chassisNumber)
+            assertEquals("JF50E1234567", vehicle.engineNumber)
+        }
+
+    @Test
+    fun `re-picking the same maker keeps the model and variant`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+
+        vm.onMakerSelect("Honda")
+
+        assertEquals("DLX", vm.state.form.vehicle.variant)
+        assertEquals(Form20Field.Model, vm.state.focusField)
+    }
+
+    @Test
+    fun `picking a vehicle clears its shown errors`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditStep(FormStep.Vehicle)
+        vm.onNext()
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.Maker])
+
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+
+        assertTrue(vm.state.errors.keys.none { it != Form20Field.ChassisNumber && it != Form20Field.EngineNumber })
+    }
+
+    // Spec override
+
+    @Test
+    fun `editing specs focuses cubic capacity, or seating for electric vehicles`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+
+        vm.onEditSpecs()
+        assertTrue(vm.state.isEditingSpecs)
+        assertEquals(Form20Field.CubicCapacity, vm.state.focusField)
+
+        vm.pickVehicle("Ather", "450X", "2.9 kWh")
+        vm.onEditSpecs()
+        assertEquals(Form20Field.SeatingCapacity, vm.state.focusField)
+    }
+
+    @Test
+    fun `edited specs are kept until another variant is picked`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+        vm.onEditSpecs()
+        vm.onTextChange(Form20Field.UnladenWeight, "108")
+        vm.onBodyTypeChange(BodyType.Motorcycle)
+        assertEquals("108", vm.state.form.vehicle.unladenWeight)
+        assertEquals(BodyType.Motorcycle, vm.state.form.vehicle.bodyType)
+
+        vm.onVariantSelect(catalog.variants("Honda", "Activa 6G").first { it.name == "Standard" })
+
+        assertEquals("106", vm.state.form.vehicle.unladenWeight)
+        assertEquals(BodyType.Scooter, vm.state.form.vehicle.bodyType)
+        assertFalse(vm.state.isEditingSpecs)
+    }
+
+    @Test
+    fun `an invalid spec on next opens the specs for editing`() = runTest(dispatcher) {
+        dao.insert(
+            entity(ownerName = "Ravi", step = FormStep.Vehicle.name, updatedAt = 1).copy(
+                maker = "Honda",
+                model = "Activa 6G",
+                variant = "DLX",
+                fuelType = FuelType.Petrol.name,
+                bodyType = BodyType.Scooter.name,
+                cubicCapacity = "109.51",
+                seatingCapacity = "0",
+                unladenWeight = "106",
+            ),
+        )
+        val vm = viewModel()
+        assertFalse(vm.state.isEditingSpecs)
+
+        vm.onNext()
+
+        assertTrue(vm.state.isEditingSpecs)
+        assertEquals(Form20Field.SeatingCapacity, vm.state.focusField)
+    }
+
+    @Test
+    fun `switching to electric clears the cubic capacity error`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+        vm.onEditSpecs()
+        vm.onTextChange(Form20Field.CubicCapacity, "")
+        vm.onEditStep(FormStep.Vehicle)
+        vm.onNext()
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.CubicCapacity])
+
+        vm.onFuelTypeChange(FuelType.Electric)
+
+        assertNull(vm.state.errors[Form20Field.CubicCapacity])
+    }
+
+    @Test
+    fun `cubic capacity keeps digits and one decimal point`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.CubicCapacity, "1a09.5.1")
+        assertEquals("109.51", vm.state.form.vehicle.cubicCapacity)
+    }
+
+    @Test
+    fun `seating capacity and weight keep only digits`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.SeatingCapacity, "2 seats")
+        vm.onTextChange(Form20Field.UnladenWeight, "106 kg")
+        assertEquals("2", vm.state.form.vehicle.seatingCapacity)
+        assertEquals("106", vm.state.form.vehicle.unladenWeight)
+    }
+
+    @Test
+    fun `vehicle selection survives in the saved draft`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.pickVehicle("TVS", "iQube", "2.2 kWh")
+        advanceUntilIdle()
+
+        val resumed = viewModel()
+
+        assertEquals(vm.state.form.vehicle, resumed.state.form.vehicle)
     }
 
     // Input filtering
@@ -319,6 +521,14 @@ class FormViewModelTest {
         ownerName = ownerName,
         mobile = "",
         pinCode = "",
+        maker = "",
+        model = "",
+        variant = "",
+        fuelType = null,
+        bodyType = null,
+        cubicCapacity = "",
+        seatingCapacity = "",
+        unladenWeight = "",
         chassisNumber = "",
         engineNumber = "",
         isHypothecated = false,

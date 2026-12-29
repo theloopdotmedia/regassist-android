@@ -3,6 +3,7 @@
     <string name="cd_scan">Scan</string>
     <string name="cd_pick_date">Pick a date</string>
     <string name="step_progress">Step %1$d of %2$d</string>
+    <string name="no_matches">No matches</string>
 
     <!-- Form wizard -->
     <string name="step_owner">Owner</string>
@@ -17,12 +18,29 @@
 
     <string name="section_owner">Owner details</string>
     <string name="section_vehicle">Vehicle details</string>
+    <string name="section_model">Model</string>
+    <string name="section_specs">Specifications</string>
+    <string name="section_identification">Chassis &amp; engine</string>
     <string name="section_finance">Finance</string>
     <string name="section_insurance">Insurance</string>
 
     <string name="label_owner_name">Owner name</string>
     <string name="label_mobile">Mobile number</string>
     <string name="label_pin_code">PIN code</string>
+    <string name="label_maker">Maker</string>
+    <string name="label_model">Model</string>
+    <string name="label_variant">Variant</string>
+    <string name="label_fuel_type">Fuel type</string>
+    <string name="label_body_type">Body type</string>
+    <string name="label_cubic_capacity">Cubic capacity (cc)</string>
+    <string name="label_seating_capacity">Seating capacity</string>
+    <string name="label_unladen_weight">Unladen weight (kg)</string>
+    <string name="not_applicable">Not applicable</string>
+    <string name="fuel_petrol">Petrol</string>
+    <string name="fuel_electric">Electric</string>
+    <string name="body_motorcycle">Motorcycle</string>
+    <string name="body_scooter">Scooter</string>
+    <string name="body_moped">Moped</string>
     <string name="label_chassis">Chassis number (VIN)</string>
     <string name="helper_chassis">17 characters, no I, O or Q</string>
     <string name="label_engine">Engine number</string>
@@ -43,4 +61,6 @@
     <string name="error_chassis_length">Must be exactly 17 characters</string>
     <string name="error_chassis_characters">Letters and digits only, no I, O or Q</string>
     <string name="error_alphanumeric">Letters and digits only</string>
+    <string name="error_cubic_capacity">Enter a number above 0, up to 2 decimals</string>
+    <string name="error_positive_number">Enter a whole number above 0</string>
 </resources>

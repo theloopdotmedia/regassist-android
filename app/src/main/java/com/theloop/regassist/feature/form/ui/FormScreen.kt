@@ -144,7 +144,19 @@ fun FormScreen(viewModel: FormViewModel = hiltViewModel()) {
             ) {
                 when (step) {
                     FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, viewModel::onNext)
-                    FormStep.Vehicle -> VehicleStep(state.form.vehicle, fieldContext, viewModel::onNext)
+                    FormStep.Vehicle -> VehicleStep(
+                        vehicle = state.form.vehicle,
+                        catalog = state.catalog,
+                        isEditingSpecs = state.isEditingSpecs,
+                        context = fieldContext,
+                        onMakerSelect = viewModel::onMakerSelect,
+                        onModelSelect = viewModel::onModelSelect,
+                        onVariantSelect = viewModel::onVariantSelect,
+                        onEditSpecs = viewModel::onEditSpecs,
+                        onFuelTypeChange = viewModel::onFuelTypeChange,
+                        onBodyTypeChange = viewModel::onBodyTypeChange,
+                        onNext = viewModel::onNext,
+                    )
                     FormStep.FinanceInsurance -> FinanceInsuranceStep(
                         finance = state.form.finance,
                         insurance = state.form.insurance,
