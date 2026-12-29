@@ -1,0 +1,48 @@
+package com.theloop.regassist.feature.form.domain
+
+import java.time.LocalDate
+
+/** Form 20 (application for registration of a motor vehicle). */
+data class Form20(
+    val owner: OwnerDetails = OwnerDetails(),
+    val vehicle: VehicleDetails = VehicleDetails(),
+    val finance: FinanceDetails = FinanceDetails(),
+    val insurance: InsuranceDetails = InsuranceDetails(),
+)
+
+data class OwnerDetails(
+    val name: String = "",
+    val mobile: String = "",
+    val pinCode: String = "",
+)
+
+data class VehicleDetails(
+    val chassisNumber: String = "",
+    val engineNumber: String = "",
+)
+
+/** A hypothecated vehicle is financed, so the financier must be named. */
+data class FinanceDetails(
+    val isHypothecated: Boolean = false,
+    val financierName: String = "",
+)
+
+data class InsuranceDetails(
+    val policyNumber: String = "",
+    val validUntil: LocalDate? = null,
+)
+
+/** Trims every text field and uppercases chassis and engine numbers. */
+fun Form20.normalized(): Form20 = copy(
+    owner = owner.copy(
+        name = owner.name.trim(),
+        mobile = owner.mobile.trim(),
+        pinCode = owner.pinCode.trim(),
+    ),
+    vehicle = vehicle.copy(
+        chassisNumber = vehicle.chassisNumber.trim().uppercase(),
+        engineNumber = vehicle.engineNumber.trim().uppercase(),
+    ),
+    finance = finance.copy(financierName = finance.financierName.trim()),
+    insurance = insurance.copy(policyNumber = insurance.policyNumber.trim()),
+)
