@@ -60,9 +60,15 @@ fun <T> AppSearchableDropdown(
         onSelect(option)
     }
 
+    // Closing without choosing abandons the search, so show the selection again.
+    fun dismiss() {
+        query = TextFieldValue(selectedLabel)
+        expanded = false
+    }
+
     ExposedDropdownMenuBox(
         expanded = expanded && enabled,
-        onExpandedChange = { expanded = it },
+        onExpandedChange = { if (it) expanded = true else dismiss() },
         modifier = modifier,
     ) {
         OutlinedTextField(
@@ -97,12 +103,11 @@ fun <T> AppSearchableDropdown(
                         // Selected, so typing replaces the label instead of mixing with it.
                         query = query.copy(selection = TextRange(0, query.text.length))
                     } else {
-                        query = TextFieldValue(selectedLabel)
-                        expanded = false
+                        dismiss()
                     }
                 },
         )
-        ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = ::dismiss) {
             if (matches.isEmpty()) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.no_matches)) },

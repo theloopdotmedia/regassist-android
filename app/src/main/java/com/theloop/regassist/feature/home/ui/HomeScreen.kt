@@ -38,8 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -71,6 +78,7 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val deletedMessage = stringResource(R.string.form_deleted)
     val undoLabel = stringResource(R.string.action_undo)
 
@@ -83,6 +91,7 @@ fun HomeScreen(
         onOpenForm = onOpenForm,
         onNewForm = onNewForm,
         onDelete = { form ->
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             viewModel.onDelete(form)
             scope.launch {
                 // Replace any earlier undo offer; that deletion is then final.
@@ -133,7 +142,9 @@ private fun HomeContent(
             Text(
                 text = stringResource(R.string.home_title),
                 style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.lg),
+                modifier = Modifier
+                    .padding(start = Spacing.md, end = Spacing.md, top = Spacing.lg)
+                    .semantics { heading() },
             )
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -227,7 +238,7 @@ private fun FormList(
     ) {
         items(forms, key = { it.id }) { form ->
             SwipeToDelete(onDelete = { onDelete(form) }, modifier = Modifier.animateItem()) {
-                FormCard(form, onClick = { onOpenForm(form.id) })
+                FormCard(form, onClick = { onOpenForm(form.id) }, onDelete = { onDelete(form) })
             }
         }
     }
@@ -265,13 +276,18 @@ private fun SwipeToDelete(
 }
 
 @Composable
-private fun FormCard(saved: SavedForm, onClick: () -> Unit) {
+private fun FormCard(saved: SavedForm, onClick: () -> Unit, onDelete: () -> Unit) {
     val owner = saved.form.owner.name.trim()
     val vehicle = saved.form.vehicle
     val model = listOf(vehicle.maker, vehicle.model, vehicle.variant).filter { it.isNotBlank() }.joinToString(" ")
     val chassis = chassisTail(vehicle.chassisNumber)
+    val deleteLabel = stringResource(R.string.cd_delete)
     Card(
         onClick = onClick,
+        // Swiping isn't available to TalkBack users, so offer delete as an action too.
+        modifier = Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(); true })
+        },
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder(),
@@ -296,12 +312,16 @@ private fun FormCard(saved: SavedForm, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Row {
+                val chassisDescription = chassis?.let { stringResource(R.string.cd_chassis_ending, it) }
                 Text(
                     text = chassis?.let { stringResource(R.string.chassis_masked, it) }
                         ?: stringResource(R.string.chassis_missing),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        // Read "ending in 123456" rather than the dots.
+                        .semantics { chassisDescription?.let { contentDescription = it } },
                 )
                 Text(
                     text = updatedLabel(saved.updatedAt),

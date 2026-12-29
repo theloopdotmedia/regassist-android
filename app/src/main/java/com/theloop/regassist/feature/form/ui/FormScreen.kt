@@ -1,12 +1,9 @@
 package com.theloop.regassist.feature.form.ui
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,8 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,15 +47,17 @@ import com.theloop.regassist.core.scan.TextScanner
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
+import com.theloop.regassist.core.ui.theme.Motion
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.bestScanMatch
 import com.theloop.regassist.feature.form.share.exportForm20Pdf
 import com.theloop.regassist.feature.form.share.shareForm20Pdf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
-private const val TRANSITION_MS = 250
+private const val TAG = "FormScreen"
 
 @Composable
 fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) {
@@ -76,18 +79,50 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val pdfFailed = stringResource(R.string.pdf_failed)
     var isSharing by remember { mutableStateOf(false) }
     var showVahanCopy by rememberSaveable { mutableStateOf(false) }
 
-    val fieldContext = FormFieldContext(
-        errors = state.errors,
-        focus = focus,
-        onTextChange = viewModel::onTextChange,
-        onBlur = viewModel::onFieldBlur,
-    )
+    // Rebuilt only when errors change, so typing in one field doesn't recompose all the others.
+    val fieldContext = remember(state.errors) {
+        FormFieldContext(
+            errors = state.errors,
+            focus = focus,
+            onTextChange = viewModel::onTextChange,
+            onBlur = viewModel::onFieldBlur,
+        )
+    }
+    // A buzz tells the user something needs fixing before they can go on.
+    val onNext = {
+        if (!viewModel.onNext()) haptics.performHapticFeedback(HapticFeedbackType.Reject)
+    }
+    val onSubmit = {
+        val type = if (viewModel.onSubmit()) HapticFeedbackType.Confirm else HapticFeedbackType.Reject
+        haptics.performHapticFeedback(type)
+    }
+    val onSharePdf: () -> Unit = {
+        scope.launch {
+            isSharing = true
+            try {
+                shareForm20Pdf(context, exportForm20Pdf(context, state.form))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Writing to the cache or finding a share target can fail; say so instead of crashing.
+                Log.w(TAG, "Couldn't share the PDF", e)
+                haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                snackbarHostState.showSnackbar(pdfFailed)
+            } finally {
+                isSharing = false
+            }
+        }
+    }
 
     Box {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Row(
                     modifier = Modifier
@@ -135,14 +170,14 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                     } else if (state.step == FormStep.Review) {
                         PrimaryButton(
                             text = stringResource(R.string.action_submit),
-                            onClick = viewModel::onSubmit,
+                            onClick = onSubmit,
                             modifier = Modifier.weight(1f),
                             loading = state.isSubmitting,
                         )
                     } else {
                         PrimaryButton(
                             text = stringResource(R.string.action_next),
-                            onClick = viewModel::onNext,
+                            onClick = onNext,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -153,12 +188,8 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                 targetState = state.step,
                 modifier = Modifier.padding(padding),
                 transitionSpec = {
-                    // Forward slides in from the right, back from the left.
-                    val direction = if (targetState > initialState) 1 else -1
-                    (slideInHorizontally(tween(TRANSITION_MS)) { direction * it / 4 } +
-                        fadeIn(tween(TRANSITION_MS))) togetherWith
-                        (slideOutHorizontally(tween(TRANSITION_MS)) { -direction * it / 4 } +
-                            fadeOut(tween(TRANSITION_MS / 2)))
+                    val forward = targetState > initialState
+                    Motion.enter(forward) togetherWith Motion.exit(forward)
                 },
                 label = "step",
             ) { step ->
@@ -170,7 +201,7 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     when (step) {
-                        FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, viewModel::onNext)
+                        FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, onNext)
                         FormStep.Vehicle -> VehicleStep(
                             vehicle = state.form.vehicle,
                             catalog = state.catalog,
@@ -183,7 +214,7 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                             onFuelTypeChange = viewModel::onFuelTypeChange,
                             onBodyTypeChange = viewModel::onBodyTypeChange,
                             onScan = viewModel::onScan,
-                            onNext = viewModel::onNext,
+                            onNext = onNext,
                         )
                         FormStep.FinanceInsurance -> FinanceInsuranceStep(
                             finance = state.form.finance,
@@ -193,23 +224,14 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                             onValidityChange = viewModel::onValidityChange,
                         )
                         FormStep.Review -> ReviewStep(
-                        draft = state.form,
-                        isSubmitted = state.isSubmitted,
-                        isSharing = isSharing,
-                        onEdit = viewModel::onEditStep,
-                        onFixErrors = viewModel::onFixErrors,
-                        onSharePdf = {
-                            scope.launch {
-                                isSharing = true
-                                try {
-                                    shareForm20Pdf(context, exportForm20Pdf(context, state.form))
-                                } finally {
-                                    isSharing = false
-                                }
-                            }
-                        },
-                        onVahanCopy = { showVahanCopy = true },
-                    )
+                            draft = state.form,
+                            isSubmitted = state.isSubmitted,
+                            isSharing = isSharing,
+                            onEdit = viewModel::onEditStep,
+                            onFixErrors = viewModel::onFixErrors,
+                            onSharePdf = onSharePdf,
+                            onVahanCopy = { showVahanCopy = true },
+                        )
                     }
                 }
                 // Runs inside the step's own content, so the target field is composed before it's focused.
@@ -222,18 +244,25 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                 }
             }
         }
-        if (showVahanCopy) {
+        AnimatedVisibility(visible = showVahanCopy, enter = Motion.overlayEnter, exit = Motion.overlayExit) {
             VahanCopyScreen(form = state.form, onClose = { showVahanCopy = false })
         }
-        // Over the form, so it keeps its place while the camera is open.
-        state.scanField?.let { field ->
-            TextScanner(
-                title = stringResource(field.scanTitle),
-                hint = stringResource(field.scanHint),
-                findMatch = { bestScanMatch(field, it) },
-                onConfirm = viewModel::onScanConfirm,
-                onDismiss = viewModel::onScanDismiss,
-            )
+        // Over the form, so it keeps its place while the camera is open. AnimatedContent keeps the
+        // last field while the scanner animates away.
+        AnimatedContent(
+            targetState = state.scanField,
+            transitionSpec = { Motion.overlayEnter togetherWith Motion.overlayExit },
+            label = "scanner",
+        ) { field ->
+            if (field != null) {
+                TextScanner(
+                    title = stringResource(field.scanTitle),
+                    hint = stringResource(field.scanHint),
+                    findMatch = { bestScanMatch(field, it) },
+                    onConfirm = viewModel::onScanConfirm,
+                    onDismiss = viewModel::onScanDismiss,
+                )
+            }
         }
     }
 }

@@ -3,8 +3,10 @@ package com.theloop.regassist.feature.form.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -99,15 +101,21 @@ private fun ReviewStatus(errorCount: Int, isSubmitted: Boolean, onFixErrors: () 
         isSubmitted -> FormStatus.Submitted
         else -> FormStatus.Ready
     }
-    Row(
+    // Stacked, so the message keeps the full width at large font sizes.
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        StatusChip(text = stringResource(status.label), tone = status.tone)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(text = stringResource(status.label), tone = status.tone)
+            Spacer(Modifier.weight(1f))
+            if (status == FormStatus.Draft) {
+                TextButton(onClick = onFixErrors) { Text(stringResource(R.string.action_fix)) }
+            }
+        }
         Text(
             text = when (status) {
                 FormStatus.Draft -> pluralStringResource(R.plurals.review_errors, errorCount, errorCount)
@@ -115,13 +123,7 @@ private fun ReviewStatus(errorCount: Int, isSubmitted: Boolean, onFixErrors: () 
                 FormStatus.Submitted -> stringResource(R.string.review_submitted)
             },
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = Spacing.sm),
         )
-        if (status == FormStatus.Draft) {
-            TextButton(onClick = onFixErrors) { Text(stringResource(R.string.action_fix)) }
-        }
     }
 }
 
@@ -134,7 +136,7 @@ private fun ReviewSection(
 ) {
     SectionCard(
         title = stringResource(title),
-        action = { TextButton(onClick = { onEdit(step) }) { Text(stringResource(R.string.action_edit)) } },
+        onEdit = { onEdit(step) },
         content = content,
     )
 }

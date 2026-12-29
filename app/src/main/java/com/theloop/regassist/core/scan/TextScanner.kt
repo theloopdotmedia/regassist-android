@@ -2,16 +2,20 @@ package com.theloop.regassist.core.scan
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,12 +49,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,6 +76,7 @@ import com.theloop.regassist.core.ui.AppTextField
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.UppercaseTransformation
+import com.theloop.regassist.core.ui.theme.Motion
 import com.theloop.regassist.core.ui.theme.Spacing
 
 /**
@@ -87,7 +96,9 @@ fun TextScanner(
     BackHandler(onBack = onDismiss)
     CameraPermissionGate(onDismiss = onDismiss) {
         LightSystemBarIcons()
+        val haptics = LocalHapticFeedback.current
         var match by remember { mutableStateOf<String?>(null) }
+        var unavailable by remember { mutableStateOf(false) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -97,28 +108,35 @@ fun TextScanner(
                 // Stop reading while the user checks a match.
                 paused = match != null,
                 findMatch = findMatch,
-                onMatch = { match = it },
+                onMatch = {
+                    // The phone is pointed away from the screen, so a buzz says "got it".
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    match = it
+                },
+                onUnavailable = { unavailable = true },
             )
             ScannerTopBar(title = title, onDismiss = onDismiss)
-            val found = match
-            if (found == null) {
-                Text(
-                    text = hint,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(Spacing.xl),
-                )
-            } else {
-                ConfirmMatch(
-                    initial = found,
-                    onConfirm = onConfirm,
-                    onRescan = { match = null },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+            AnimatedContent(
+                targetState = if (unavailable) null else match,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                transitionSpec = { Motion.overlayEnter togetherWith Motion.overlayExit },
+                contentAlignment = Alignment.BottomCenter,
+                label = "match",
+            ) { found ->
+                when {
+                    unavailable -> CameraUnavailable(onDismiss)
+                    found == null -> Text(
+                        text = hint,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(Spacing.xl),
+                    )
+                    else -> ConfirmMatch(initial = found, onConfirm = onConfirm, onRescan = { match = null })
+                }
             }
         }
     }
@@ -134,6 +152,7 @@ private fun ScannerCamera(
     paused: Boolean,
     findMatch: (List<String>) -> String?,
     onMatch: (String) -> Unit,
+    onUnavailable: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -147,6 +166,7 @@ private fun ScannerCamera(
     val currentPaused by rememberUpdatedState(paused)
     val currentFindMatch by rememberUpdatedState(findMatch)
     val currentOnMatch by rememberUpdatedState(onMatch)
+    val currentOnUnavailable by rememberUpdatedState(onUnavailable)
 
     DisposableEffect(controller, lifecycleOwner) {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -173,7 +193,12 @@ private fun ScannerCamera(
         )
         controller.bindToLifecycle(lifecycleOwner)
         controller.initializationFuture.addListener(
-            { hasTorch = controller.cameraInfo?.hasFlashUnit() == true },
+            {
+                // No back camera, or CameraX failed to start: say so rather than show a black screen.
+                val ready = runCatching { controller.initializationFuture.get() }.isSuccess &&
+                    controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                if (ready) hasTorch = controller.cameraInfo?.hasFlashUnit() == true else currentOnUnavailable()
+            },
             executor,
         )
         onDispose {
@@ -260,17 +285,11 @@ private fun ScannerTopBar(title: String, onDismiss: () -> Unit) {
     }
 }
 
-/** The match, editable, for the user to accept or scan again. */
+/** A panel along the bottom of the camera, for anything the user needs to act on. */
 @Composable
-private fun ConfirmMatch(
-    initial: String,
-    onConfirm: (String) -> Unit,
-    onRescan: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var value by remember(initial) { mutableStateOf(initial) }
+private fun ScannerSheet(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .imePadding(),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -280,34 +299,59 @@ private fun ConfirmMatch(
                 .navigationBarsPadding()
                 .padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            Text(stringResource(R.string.scan_confirm_title), style = MaterialTheme.typography.titleMedium)
-            AppTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = stringResource(R.string.scan_confirm_label),
-                helperText = stringResource(R.string.scan_confirm_helper),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
-                ),
-                visualTransformation = UppercaseTransformation,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun CameraUnavailable(onDismiss: () -> Unit) {
+    ScannerSheet {
+        Text(
+            text = stringResource(R.string.scan_camera_unavailable_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(stringResource(R.string.scan_camera_unavailable_message), style = MaterialTheme.typography.bodyMedium)
+        PrimaryButton(text = stringResource(R.string.action_type_instead), onClick = onDismiss)
+    }
+}
+
+/** The match, editable, for the user to accept or scan again. */
+@Composable
+private fun ConfirmMatch(initial: String, onConfirm: (String) -> Unit, onRescan: () -> Unit) {
+    var value by remember(initial) { mutableStateOf(initial) }
+    ScannerSheet {
+        Text(
+            text = stringResource(R.string.scan_confirm_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        AppTextField(
+            value = value,
+            onValueChange = { value = it },
+            label = stringResource(R.string.scan_confirm_label),
+            helperText = stringResource(R.string.scan_confirm_helper),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+            ),
+            visualTransformation = UppercaseTransformation,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            SecondaryButton(
+                text = stringResource(R.string.action_scan_again),
+                onClick = onRescan,
+                modifier = Modifier.weight(1f),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                SecondaryButton(
-                    text = stringResource(R.string.action_scan_again),
-                    onClick = onRescan,
-                    modifier = Modifier.weight(1f),
-                )
-                PrimaryButton(
-                    text = stringResource(R.string.action_use_this),
-                    onClick = { onConfirm(value) },
-                    modifier = Modifier.weight(1f),
-                    enabled = value.isNotBlank(),
-                )
-            }
+            PrimaryButton(
+                text = stringResource(R.string.action_use_this),
+                onClick = { onConfirm(value) },
+                modifier = Modifier.weight(1f),
+                enabled = value.isNotBlank(),
+            )
         }
     }
 }

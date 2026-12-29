@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.theme.Spacing
@@ -30,7 +31,10 @@ fun StepProgressBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clearAndSetSemantics { contentDescription = "$progress, ${steps[currentStep]}" },
+            .clearAndSetSemantics {
+                contentDescription = "$progress, ${steps[currentStep]}"
+                heading()
+            },
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {

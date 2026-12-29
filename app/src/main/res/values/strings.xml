@@ -20,6 +20,8 @@
     <string name="vahan_title">Vahan copy mode</string>
     <string name="vahan_hint">Fields are in the order Vahan asks for them. Tap a row to copy its value.</string>
     <string name="vahan_copied">%1$s copied</string>
+    <string name="action_copy">copy</string>
+    <string name="pdf_failed">Couldn\'t create the PDF. Please try again.</string>
     <string name="cd_copied">Copied</string>
     <string name="cd_close_vahan">Close Vahan copy mode</string>
     <string name="pdf_title">Form 20</string>
@@ -50,6 +52,8 @@
     <string name="action_allow_camera">Allow camera</string>
     <string name="action_open_settings">Open settings</string>
     <string name="action_type_instead">Type it instead</string>
+    <string name="scan_camera_unavailable_title">Camera isn\'t available</string>
+    <string name="scan_camera_unavailable_message">The camera couldn\'t start. Close any other app using it and try again, or type the number instead.</string>
 
     <!-- Home -->
     <string name="home_title">Forms</string>
@@ -66,6 +70,8 @@
     <string name="chassis_masked">Chassis ···%1$s</string>
     <string name="chassis_missing">No chassis number yet</string>
     <string name="cd_delete">Delete</string>
+    <string name="cd_chassis_ending">Chassis number ending in %1$s</string>
+    <string name="cd_edit_section">Edit %1$s</string>
     <string name="cd_close_form">Close form</string>
     <string name="form_deleted">Form deleted</string>
     <string name="action_undo">Undo</string>

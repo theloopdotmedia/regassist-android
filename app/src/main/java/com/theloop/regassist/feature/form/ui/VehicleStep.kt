@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -90,11 +88,7 @@ internal fun VehicleStep(
     if (vehicle.variant.isNotEmpty() || isEditingSpecs) {
         SectionCard(
             title = stringResource(R.string.section_specs),
-            action = if (isEditingSpecs) {
-                null
-            } else {
-                { TextButton(onClick = onEditSpecs) { Text(stringResource(R.string.action_edit)) } }
-            },
+            onEdit = onEditSpecs.takeUnless { isEditingSpecs },
         ) {
             if (isEditingSpecs) {
                 EditableSpecs(vehicle, context, onFuelTypeChange, onBodyTypeChange)

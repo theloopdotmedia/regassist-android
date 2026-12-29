@@ -24,7 +24,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import com.theloop.regassist.R
-import com.theloop.regassist.core.ui.theme.Spacing
 
 /**
  * Single-line text field. [error] replaces [helperText] when set.

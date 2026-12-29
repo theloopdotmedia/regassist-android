@@ -14,7 +14,6 @@ import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
-import com.theloop.regassist.feature.form.domain.OwnerDetails
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -124,7 +123,7 @@ class FormViewModelTest {
         val vm = viewModel()
         vm.onTextChange(Form20Field.OwnerName, "Ravi Kumar")
 
-        vm.onNext()
+        assertFalse(vm.onNext())
 
         assertEquals(FormStep.Owner, vm.state.step)
         assertEquals(
@@ -139,7 +138,7 @@ class FormViewModelTest {
         val vm = viewModel()
         vm.fillOwner()
 
-        vm.onNext()
+        assertTrue(vm.onNext())
 
         assertEquals(FormStep.Vehicle, vm.state.step)
         assertTrue(vm.state.errors.isEmpty())
@@ -554,7 +553,7 @@ class FormViewModelTest {
         vm.onTextChange(Form20Field.EngineNumber, "")
         vm.onEditStep(FormStep.Review)
 
-        vm.onSubmit()
+        assertFalse(vm.onSubmit())
 
         assertEquals(FormStep.Vehicle, vm.state.step)
         assertEquals(Form20Field.EngineNumber, vm.state.focusField)
@@ -600,7 +599,7 @@ class FormViewModelTest {
         vm.onTextChange(Form20Field.OwnerName, "  Ravi Kumar ")
         vm.onEditStep(FormStep.Review)
 
-        vm.onSubmit()
+        assertTrue(vm.onSubmit())
         advanceUntilIdle()
 
         val row = dao.rows.single()

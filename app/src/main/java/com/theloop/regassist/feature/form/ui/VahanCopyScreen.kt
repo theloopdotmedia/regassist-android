@@ -3,6 +3,7 @@ package com.theloop.regassist.feature.form.ui
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,8 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.PreviewSurface
@@ -108,7 +111,11 @@ private fun VahanCopyContent(
                 IconButton(onClick = onClose) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cd_close_vahan))
                 }
-                Text(stringResource(R.string.vahan_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = stringResource(R.string.vahan_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
             }
         },
     ) { padding ->
@@ -141,13 +148,15 @@ private fun VahanCopyContent(
 @Composable
 private fun CopyRow(number: Int, label: String, value: String, isCopied: Boolean, onClick: () -> Unit) {
     Card(
-        onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder(),
     ) {
         Row(
-            modifier = Modifier.padding(Spacing.md),
+            modifier = Modifier
+                // TalkBack says "double tap to copy" instead of a generic "activate".
+                .clickable(onClickLabel = stringResource(R.string.action_copy), onClick = onClick)
+                .padding(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {

@@ -194,7 +194,8 @@ class FormViewModel @Inject constructor(
         }
     }
 
-    fun onNext() {
+    /** Moves to the next step if this one is valid. Returns false when errors kept the user here. */
+    fun onNext(): Boolean {
         val state = _uiState.value
         val stepErrors = Form20Validator.validate(state.form).filterKeys { it in state.step.fields }
         if (stepErrors.isNotEmpty()) {
@@ -205,10 +206,11 @@ class FormViewModel @Inject constructor(
                     isEditingSpecs = it.isEditingSpecs || stepErrors.hasSpecError(),
                 )
             }
-            return
+            return false
         }
         val next = FormStep.entries[state.step.ordinal + 1]
         _uiState.update { it.copy(step = next, focusField = firstEntryField(next, it.form)) }
+        return true
     }
 
     fun onBack() {
@@ -224,16 +226,17 @@ class FormViewModel @Inject constructor(
     }
 
     /** Marks the form submitted, after checking every step, then closes it. */
-    fun onSubmit() {
-        val state = _uiState.value
-        if (state.isSubmitting) return
-        if (showFirstError()) return
+    /** Saves the form as submitted, then closes it. Returns false when errors stopped it. */
+    fun onSubmit(): Boolean {
+        if (_uiState.value.isSubmitting) return true
+        if (showFirstError()) return false
         _uiState.update { it.copy(isSubmitting = true, form = it.form.normalized(), step = FormStep.Review) }
         viewModelScope.launch {
             submitted = true
             saveCurrent()
             _uiState.update { it.copy(isSubmitting = false, isSubmitted = true, isClosed = true) }
         }
+        return true
     }
 
     /** Takes the user to the first invalid field, from Review. */
