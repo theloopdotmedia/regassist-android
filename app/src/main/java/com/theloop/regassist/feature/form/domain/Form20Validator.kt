@@ -62,6 +62,15 @@ object Form20Validator {
         }.toMap()
     }
 
+    /**
+     * What's wrong with [field]'s value in [form], whether or not the field applies, or null if
+     * it's valid. Values read from documents are checked with this.
+     */
+    fun fieldError(form: Form20, field: Form20Field, today: LocalDate = LocalDate.now()): FieldError? {
+        val f = form.normalized()
+        return if (f.isEmpty(field, today)) FieldError.Required else f.formatError(field, today)
+    }
+
     // The age is worked out from a date of birth, but a typed one that isn't a number still counts as filled in.
     private fun Form20.isEmpty(field: Form20Field, today: LocalDate): Boolean =
         if (field == Form20Field.Age) owner.dateOfBirth == null && owner.age.isEmpty()

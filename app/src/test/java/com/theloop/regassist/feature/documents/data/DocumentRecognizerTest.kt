@@ -31,10 +31,18 @@ class DocumentRecognizerTest {
 
     // What the "OCR" returns for each document, by file path.
     private val texts = mutableMapOf<String, String?>()
-    private val recognizer = DocumentRecognizer(documents, applications, { bundledConfig }) { document ->
-        if (document.filePath !in texts) throw IOException("Recognition failed")
-        texts[document.filePath]
-    }
+    // The documents whose values were read, in order.
+    private val extracted = mutableListOf<Long>()
+    private val recognizer = DocumentRecognizer(
+        documents,
+        applications,
+        { bundledConfig },
+        readText = { document ->
+            if (document.filePath !in texts) throw IOException("Recognition failed")
+            texts[document.filePath]
+        },
+        extract = { extracted += it },
+    )
 
     private suspend fun addDocument(applicationId: Long, text: String?): Long {
         val path = "/doc${dao.rows.size}.pdf"
@@ -115,6 +123,18 @@ class DocumentRecognizerTest {
         recognizer.recognise(42)
 
         assertTrue(dao.rows.isEmpty())
+        assertTrue(extracted.isEmpty())
+    }
+
+    @Test
+    fun `values are read once recognition finishes and again when the type changes`() = runTest {
+        val documentId = addDocument(applicationDao.insertApplication(), OcrSamples.INVOICE)
+
+        recognizer.recognise(documentId)
+        assertEquals(listOf(documentId), extracted)
+
+        recognizer.setType(documents.get(documentId)!!, "SaleCertificate")
+        assertEquals(listOf(documentId, documentId), extracted)
     }
 
     @Test

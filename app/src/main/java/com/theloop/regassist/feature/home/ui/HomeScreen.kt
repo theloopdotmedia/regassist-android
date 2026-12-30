@@ -405,5 +405,6 @@ private fun previewForm(
     step = FormStep.Review,
     status = status,
     history = emptyList(),
+    editedFields = emptySet(),
     updatedAt = System.currentTimeMillis(),
 )

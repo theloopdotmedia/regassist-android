@@ -1,7 +1,9 @@
 package com.theloop.regassist.feature.form.data
 
 import com.theloop.regassist.feature.form.domain.BodyType
+import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.SpecFields
 import com.theloop.regassist.feature.form.domain.VehicleClass
 import java.math.BigDecimal
 import kotlinx.serialization.Serializable
@@ -48,5 +50,24 @@ fun VehicleVariant.cubicCapacityText(): String = cubicCapacityCc?.formNumber().o
 fun VehicleVariant.horsepowerText(): String = horsepowerBhp.formNumber()
 
 fun VehicleVariant.wheelbaseText(): String = "$wheelbaseMm mm"
+
+/** Every spec but the vehicle type, which the catalog doesn't know: what [specValues] fills. */
+val CatalogSpecFields: List<Form20Field> = SpecFields - Form20Field.VehicleType
+
+/**
+ * The variant's specs as [com.theloop.regassist.feature.form.domain.value] writes them. Electric
+ * vehicles have no cylinders or cubic capacity.
+ */
+fun VehicleVariant.specValues(): Map<Form20Field, String> = buildMap {
+    put(Form20Field.VehicleClass, vehicleClass.name)
+    put(Form20Field.BodyType, bodyType.name)
+    put(Form20Field.FuelType, fuelType.name)
+    cylinders?.let { put(Form20Field.Cylinders, it.toString()) }
+    put(Form20Field.Horsepower, horsepowerText())
+    cubicCapacityCc?.let { put(Form20Field.CubicCapacity, cubicCapacityText()) }
+    put(Form20Field.MakersClassificationOrWheelbase, wheelbaseText())
+    put(Form20Field.SeatingCapacity, seatingCapacity.toString())
+    put(Form20Field.UnladenWeight, unladenWeightKg.toString())
+}
 
 private fun Double.formNumber(): String = BigDecimal(toString()).stripTrailingZeros().toPlainString()

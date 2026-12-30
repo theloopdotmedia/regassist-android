@@ -10,6 +10,7 @@ import com.theloop.regassist.core.config.ConfigRepository
 import com.theloop.regassist.core.data.ApplicationScope
 import com.theloop.regassist.feature.documents.data.DocumentEntity
 import com.theloop.regassist.feature.documents.data.DocumentRepository
+import com.theloop.regassist.feature.extraction.data.FormExtraction
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.SavedApplication
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
@@ -42,6 +43,7 @@ class HomeViewModel @Inject constructor(
     private val repository: ApplicationRepository,
     private val documents: DocumentRepository,
     private val configs: ConfigRepository,
+    private val extraction: FormExtraction,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -103,6 +105,8 @@ class HomeViewModel @Inject constructor(
                 val rows = pendingDeletes.remove(form.id) ?: return@withLock
                 repository.restore(form)
                 documents.restore(rows)
+                // The values read from them went with the application, so they're read again.
+                rows.forEach { extraction.extract(it.id) }
             }
         }
     }

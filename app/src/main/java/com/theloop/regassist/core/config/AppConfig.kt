@@ -1,5 +1,6 @@
 package com.theloop.regassist.core.config
 
+import com.theloop.regassist.feature.extraction.domain.ExtractionRules
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.domain.Form20Layout
 import java.time.LocalDate
@@ -18,6 +19,8 @@ data class AppConfig(
     val documents: List<DocumentRule>,
     /** How to recognise each document type and address-proof subtype from its scanned text. */
     val detection: Map<String, DetectionRule>,
+    /** How to read Form 20 values from each document type; none when the config has no rules. */
+    val extraction: ExtractionRules,
     val catalog: VehicleCatalog,
 )
 

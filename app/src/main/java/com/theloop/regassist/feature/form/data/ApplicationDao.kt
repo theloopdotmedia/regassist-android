@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Relation
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 data class ApplicationWithHistory(
@@ -38,12 +39,23 @@ abstract class ApplicationDao {
         insert(StatusChangeEntity(applicationId = id, status = status, changedAt = at))
     }
 
-    @Query("UPDATE applications SET form = :form, step = :step, updatedAt = :updatedAt WHERE id = :id")
-    abstract suspend fun updateForm(id: Long, form: String, step: String, updatedAt: Long)
+    /**
+     * Reads the application and writes back what [change] makes of it, in one transaction, so
+     * the form typed into and values from documents can't overwrite each other. Null leaves it.
+     */
+    @Transaction
+    open suspend fun update(id: Long, change: (ApplicationEntity) -> ApplicationEntity?) {
+        val current = getRow(id) ?: return
+        change(current)?.let { updateRow(it) }
+    }
 
     @Transaction
     @Query("SELECT * FROM applications WHERE id = :id")
     abstract suspend fun get(id: Long): ApplicationWithHistory?
+
+    @Transaction
+    @Query("SELECT * FROM applications WHERE id = :id")
+    abstract fun observe(id: Long): Flow<ApplicationWithHistory?>
 
     @Transaction
     @Query("SELECT * FROM applications ORDER BY updatedAt DESC")
@@ -68,4 +80,10 @@ abstract class ApplicationDao {
 
     @Query("UPDATE applications SET status = :status, updatedAt = :at WHERE id = :id")
     protected abstract suspend fun updateStatus(id: Long, status: String, at: Long)
+
+    @Query("SELECT * FROM applications WHERE id = :id")
+    protected abstract suspend fun getRow(id: Long): ApplicationEntity?
+
+    @Update
+    protected abstract suspend fun updateRow(application: ApplicationEntity)
 }

@@ -582,4 +582,15 @@ class Form20ValidatorTest {
         assertNull(Form20Validator.engineError("JF50E1234567"))
         assertEquals(FieldError.InvalidCharacters, Form20Validator.engineError("JF50-E"))
     }
+
+    // One field at a time, as values read from documents are checked
+
+    @Test
+    fun `a single field is checked whether or not it applies`() {
+        val electric = Form20(vehicle = VehicleDetails(fuelType = FuelType.Electric, cubicCapacity = "0"))
+        assertEquals(FieldError.InvalidFormat, Form20Validator.fieldError(electric, Form20Field.CubicCapacity))
+        assertNull(Form20Validator.fieldError(Form20(vehicle = VehicleDetails(chassisNumber = "me4jf50ekpt123456")), Form20Field.ChassisNumber))
+        assertEquals(FieldError.InvalidCharacters, Form20Validator.fieldError(Form20(vehicle = VehicleDetails(chassisNumber = "ME4JF50EKPT12345O")), Form20Field.ChassisNumber))
+        assertEquals(FieldError.Required, Form20Validator.fieldError(Form20(), Form20Field.FinancierName))
+    }
 }

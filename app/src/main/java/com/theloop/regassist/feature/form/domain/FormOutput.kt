@@ -95,6 +95,9 @@ fun Form20.withText(field: Form20Field, value: String): Form20 {
         Form20Field.NomineeRelationship -> copy(owner = owner.copy(nomineeRelationship = value))
         Form20Field.InvoiceNumber -> copy(purchase = purchase.copy(invoiceNumber = value))
         Form20Field.VehicleType -> copy(vehicle = vehicle.copy(vehicleType = value))
+        Form20Field.Maker -> copy(vehicle = vehicle.copy(maker = value))
+        Form20Field.Model -> copy(vehicle = vehicle.copy(model = value))
+        Form20Field.Variant -> copy(vehicle = vehicle.copy(variant = value))
         Form20Field.MonthYearOfManufacture -> copy(vehicle = vehicle.copy(monthYearOfManufacture = value))
         Form20Field.Cylinders -> copy(vehicle = vehicle.copy(cylinders = value))
         Form20Field.Horsepower -> copy(vehicle = vehicle.copy(horsepower = value))
@@ -126,7 +129,7 @@ fun Form20.date(field: Form20Field): LocalDate? = when (field) {
     else -> error("$field is not a date")
 }
 
-fun Form20.withDate(field: Form20Field, date: LocalDate): Form20 = when (field) {
+fun Form20.withDate(field: Form20Field, date: LocalDate?): Form20 = when (field) {
     Form20Field.DateOfBirth -> copy(owner = owner.copy(dateOfBirth = date))
     Form20Field.MigratedOn -> copy(owner = owner.copy(migratedOn = date))
     Form20Field.InvoiceDate -> copy(purchase = purchase.copy(invoiceDate = date))

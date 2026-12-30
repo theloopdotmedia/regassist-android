@@ -15,6 +15,9 @@ object DocumentTypes {
 
     /** The [DocumentRule.type] a stored [value] counts towards. */
     fun ruleType(value: String): String = value.substringBefore(SEPARATOR)
+
+    /** The subtype in a stored [value], such as "Aadhaar"; null when it has none. */
+    fun subtypeOf(value: String): String? = value.substringAfter(SEPARATOR, "").ifEmpty { null }
 }
 
 /** A type the user can choose for a document, with its label from the config. */

@@ -63,6 +63,7 @@ class Migration4To5Test {
         helper.runMigrationsAndValidate(DB, 5, true).close()
 
         val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java, DB)
+            .addMigrations(*ManualMigrations)
             .allowMainThreadQueries()
             .build()
         try {

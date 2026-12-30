@@ -20,6 +20,7 @@ import com.theloop.regassist.feature.documents.domain.TypeOption
 import com.theloop.regassist.feature.documents.domain.documentChecklist
 import com.theloop.regassist.feature.documents.domain.typeLabel
 import com.theloop.regassist.feature.documents.domain.typeOptions
+import com.theloop.regassist.feature.extraction.data.FormExtraction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ class DocumentsViewModel @Inject constructor(
     private val renderer: DocumentRenderer,
     private val recognizer: DocumentRecognizer,
     private val recognition: RecognitionQueue,
+    private val extraction: FormExtraction,
 ) : ViewModel() {
 
     private val applicationId: Long = checkNotNull(savedStateHandle[ApplicationRoute.APPLICATION_ID])
@@ -96,8 +98,12 @@ class DocumentsViewModel @Inject constructor(
     /** Copies in a scan, then removes the scanner's own copy. */
     fun onScanned(pdf: Uri) = import(listOf(pdf), afterEach = documents::discardScan)
 
+    /** Its values go with it, so the form is filled again from the others. */
     fun onDelete(document: Document) {
-        viewModelScope.launch { documents.delete(document) }
+        viewModelScope.launch {
+            documents.delete(document)
+            extraction.requestMerge(applicationId)
+        }
     }
 
     /** Sets the type by hand, from [DocumentsUiState.typeOptions] or Other. */
@@ -141,6 +147,7 @@ class DocumentsViewModel @Inject constructor(
         try {
             source = documents.source(uri)
             recognition.enqueue(documents.add(applicationId, source).id)
+            extraction.requestMerge(applicationId)
         } catch (e: DocumentImportException) {
             val name = source?.name ?: uri.lastPathSegment ?: uri.toString()
             imports.update { it.copy(failures = it.failures + FailedFile(name, e.reason)) }

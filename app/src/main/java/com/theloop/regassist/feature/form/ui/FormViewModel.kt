@@ -9,10 +9,10 @@ import com.theloop.regassist.core.data.ApplicationScope
 import com.theloop.regassist.feature.application.ui.ApplicationRoute
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.VehicleCatalog
+import com.theloop.regassist.feature.form.data.CatalogSpecFields
+import com.theloop.regassist.feature.form.data.SavedApplication
 import com.theloop.regassist.feature.form.data.VehicleVariant
-import com.theloop.regassist.feature.form.data.cubicCapacityText
-import com.theloop.regassist.feature.form.data.horsepowerText
-import com.theloop.regassist.feature.form.data.wheelbaseText
+import com.theloop.regassist.feature.form.data.specValues
 import com.theloop.regassist.feature.form.domain.AddressPart
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.BodyType
@@ -30,14 +30,16 @@ import com.theloop.regassist.feature.form.domain.OwnershipType
 import com.theloop.regassist.feature.form.domain.RelationType
 import com.theloop.regassist.feature.form.domain.SpecFields
 import com.theloop.regassist.feature.form.domain.VehicleClass
-import com.theloop.regassist.feature.form.domain.VehicleDetails
 import com.theloop.regassist.feature.form.domain.VehicleStatus
 import com.theloop.regassist.feature.form.domain.addressPart
 import com.theloop.regassist.feature.form.domain.applies
+import com.theloop.regassist.feature.form.domain.changedFields
 import com.theloop.regassist.feature.form.domain.normalized
 import com.theloop.regassist.feature.form.domain.outputValue
 import com.theloop.regassist.feature.form.domain.withDate
 import com.theloop.regassist.feature.form.domain.withText
+import com.theloop.regassist.feature.form.domain.withValue
+import com.theloop.regassist.feature.form.domain.withValuesFrom
 import com.theloop.regassist.feature.settings.data.DealerProfileRepository
 import com.theloop.regassist.feature.settings.domain.DealerProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -61,6 +63,8 @@ data class FormUiState(
     val layout: Form20Layout,
     val catalog: VehicleCatalog,
     val form: Form20 = Form20(),
+    /** The fields the user changed; values read from documents never replace them. */
+    val editedFields: Set<Form20Field> = emptySet(),
     val step: FormStep = layout.steps.first(),
     /** Errors currently shown. Fields only appear here after blur or Next. */
     val errors: Map<Form20Field, FieldError> = emptyMap(),
@@ -104,7 +108,7 @@ class FormViewModel @Inject constructor(
     private val isNew: Boolean = savedStateHandle.get<Boolean>(ApplicationRoute.IS_NEW) ?: (formId == null)
 
     // What's in the database, so unchanged forms aren't rewritten (which would reorder the list).
-    private var lastSaved = SaveSnapshot(Form20(), _uiState.value.step)
+    private var lastSaved = SaveSnapshot(Form20(), _uiState.value.step, emptySet())
 
     // Serializes writes so submitting can't race a pending auto-save.
     private val saveLock = Mutex()
@@ -119,15 +123,35 @@ class FormViewModel @Inject constructor(
         viewModelScope.launch {
             formId?.let { applications.get(it) }?.let { saved ->
                 val step = _uiState.value.layout.stepFor(saved.step.key)
-                lastSaved = SaveSnapshot(saved.form, step)
-                _uiState.update { it.copy(form = saved.form, step = step, status = saved.status) }
+                lastSaved = SaveSnapshot(saved.form, step, saved.editedFields)
+                _uiState.update {
+                    it.copy(form = saved.form, editedFields = saved.editedFields, step = step, status = saved.status)
+                }
             }
             _uiState.update { state ->
                 // A new form is ready for typing straight away.
                 val first = firstEntryField(state.layout.steps.first(), state.form, state.layout).takeIf { isNew }
                 state.copy(isLoading = false, focusField = first)
             }
+            formId?.let { id -> launch { applications.observe(id).collect { saved -> saved?.let { onStoredChange(it) } } } }
             autoSave()
+        }
+    }
+
+    /**
+     * Takes in values filled from documents while the form is open, in the fields the user hasn't
+     * edited. A change this screen saved itself leaves the form as it is.
+     */
+    private suspend fun onStoredChange(saved: SavedApplication) = saveLock.withLock {
+        if (saved.form == lastSaved.form) return@withLock
+        lastSaved = lastSaved.copy(form = saved.form)
+        _uiState.update { state ->
+            val form = state.form.withValuesFrom(saved.form, Form20Field.entries - state.editedFields)
+            val changed = state.copy(form = form)
+            val errors = state.form.changedFields(form).fold(state.errors) { errors, field ->
+                if (field in errors) changed.copy(errors = errors).revalidated(field) else errors
+            }
+            changed.copy(errors = errors.filterKeys { form.applies(it) })
         }
     }
 
@@ -208,12 +232,12 @@ class FormViewModel @Inject constructor(
 
     fun onModelSelect(model: String) {
         if (model == _uiState.value.form.vehicle.model) return moveFocus(Form20Field.Variant)
-        selectVehicle(Form20Field.Variant) { it.withCatalogEntry(it.maker, model) }
+        selectVehicle(Form20Field.Variant) { it.withCatalogEntry(it.vehicle.maker, model) }
     }
 
     /** Fills the specs from the catalog, replacing any manual edits. */
     fun onVariantSelect(variant: VehicleVariant) {
-        selectVehicle(Form20Field.ChassisNumber) { it.withCatalogEntry(it.maker, it.model, variant) }
+        selectVehicle(Form20Field.ChassisNumber) { it.withCatalogEntry(it.vehicle.maker, it.vehicle.model, variant) }
     }
 
     fun onEditSpecs() {
@@ -344,9 +368,9 @@ class FormViewModel @Inject constructor(
     // A new form isn't stored until something is typed, unless [evenIfNew].
     private suspend fun saveCurrent(evenIfNew: Boolean = false) = saveLock.withLock {
         val state = _uiState.value
-        val current = SaveSnapshot(state.form, state.step)
+        val current = SaveSnapshot(state.form, state.step, state.editedFields)
         if (current == lastSaved && !(evenIfNew && formId == null)) return@withLock
-        formId = applications.save(formId, state.form, state.step)
+        formId = applications.save(formId, state.form, state.step, state.editedFields)
         lastSaved = current
     }
 
@@ -354,10 +378,9 @@ class FormViewModel @Inject constructor(
         _uiState.update { it.copy(focusField = field) }
     }
 
-    private fun selectVehicle(next: Form20Field, change: (VehicleDetails) -> VehicleDetails) {
+    private fun selectVehicle(next: Form20Field, change: (Form20) -> Form20) {
         _uiState.update { state ->
-            state.copy(
-                form = state.form.copy(vehicle = change(state.form.vehicle)),
+            state.edited(change(state.form)).copy(
                 // The picked field is now valid and the ones below it start fresh.
                 errors = state.errors - VehicleSelectionFields,
                 focusField = next,
@@ -373,8 +396,7 @@ class FormViewModel @Inject constructor(
     private fun toggle(revealed: Form20Field, change: (Form20) -> Form20) {
         _uiState.update { state ->
             val form = change(state.form)
-            state.copy(
-                form = form,
+            state.edited(form).copy(
                 errors = state.errors.filterKeys { form.applies(it) },
                 focusField = revealed.takeIf { form.applies(it) && !state.form.applies(it) && it !in DateFields },
             )
@@ -384,7 +406,7 @@ class FormViewModel @Inject constructor(
     private fun updateForm(field: Form20Field, change: (Form20) -> Form20) {
         _uiState.update { state ->
             val form = change(state.form)
-            val changed = state.copy(form = form)
+            val changed = state.edited(form)
             val errors = if (field in state.errors) changed.revalidated(field) else state.errors
             // Fields can stop applying, e.g. cubic capacity once the fuel is electric.
             changed.copy(errors = errors.filterKeys { form.applies(it) })
@@ -410,23 +432,17 @@ private fun Map<Form20Field, FieldError>.hasSpecError() = keys.any { it in SpecF
  * The catalog entry picked so far: [variant]'s specs, or none while only the maker or model is
  * known. Values that don't depend on the model, such as the chassis number, are kept.
  */
-private fun VehicleDetails.withCatalogEntry(maker: String, model: String = "", variant: VehicleVariant? = null) =
-    copy(
-        maker = maker,
-        model = model,
-        variant = variant?.name.orEmpty(),
-        vehicleClass = variant?.vehicleClass,
-        bodyType = variant?.bodyType,
-        fuelType = variant?.fuelType,
-        cylinders = variant?.cylinders?.toString().orEmpty(),
-        horsepower = variant?.horsepowerText().orEmpty(),
-        cubicCapacity = variant?.cubicCapacityText().orEmpty(),
-        makersClassificationOrWheelbase = variant?.wheelbaseText().orEmpty(),
-        seatingCapacity = variant?.seatingCapacity?.toString().orEmpty(),
-        unladenWeight = variant?.unladenWeightKg?.toString().orEmpty(),
-    )
+private fun Form20.withCatalogEntry(maker: String, model: String = "", variant: VehicleVariant? = null): Form20 {
+    val specs = variant?.specValues().orEmpty()
+    val picked = copy(vehicle = vehicle.copy(maker = maker, model = model, variant = variant?.name.orEmpty()))
+    return CatalogSpecFields.fold(picked) { form, field -> checkNotNull(form.withValue(field, specs[field])) }
+}
 
-private data class SaveSnapshot(val form: Form20, val step: FormStep)
+/** [form], the user's change, with every field it changed counted as edited. */
+private fun FormUiState.edited(form: Form20) =
+    copy(form = form, editedFields = editedFields + this.form.changedFields(form))
+
+private data class SaveSnapshot(val form: Form20, val step: FormStep, val editedFields: Set<Form20Field>)
 
 /** The shown errors with [field]'s checked again against the current form. */
 private fun FormUiState.revalidated(field: Form20Field) =

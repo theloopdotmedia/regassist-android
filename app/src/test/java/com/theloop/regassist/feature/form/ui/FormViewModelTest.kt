@@ -5,6 +5,11 @@ import androidx.lifecycle.ViewModelStore
 import com.theloop.regassist.core.config.bundledConfig
 import com.theloop.regassist.core.config.testConfigRepository
 import com.theloop.regassist.feature.application.ui.ApplicationRoute
+import com.theloop.regassist.feature.extraction.domain.Candidate
+import com.theloop.regassist.feature.extraction.domain.ExtractionConfidence
+import com.theloop.regassist.feature.extraction.domain.MergeResult
+import com.theloop.regassist.feature.extraction.domain.withExtracted
+import com.theloop.regassist.feature.form.data.CatalogSpecFields
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.FakeApplicationDao
 import com.theloop.regassist.feature.form.data.insertApplication
@@ -12,6 +17,7 @@ import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.FinanceType
+import com.theloop.regassist.feature.form.domain.withText
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
@@ -943,4 +949,62 @@ class FormViewModelTest {
         advanceUntilIdle()
         assertEquals(ApplicationStatus.SubmittedToRto, submitted.state.status)
     }
+
+    // Values from documents
+
+    @Test
+    fun `the fields the user changes are saved as edited`() = runTest(dispatcher) {
+        val id = dao.insertApplication()
+        val vm = viewModel(id)
+
+        vm.onTextChange(Form20Field.FullName, "Ravi")
+        vm.onFinanceTypeChange(FinanceType.Hypothecation)
+        vm.pickVehicle("Honda", "Activa 6G", "DLX")
+        advanceUntilIdle()
+
+        val edited = ApplicationRepository(dao).get(id)!!.editedFields
+        assertEquals(
+            setOf(Form20Field.FullName, Form20Field.FinanceType, Form20Field.Maker, Form20Field.Model, Form20Field.Variant) + CatalogSpecFields,
+            edited,
+        )
+        assertEquals(edited, vm.state.editedFields)
+    }
+
+    @Test
+    fun `values filled from documents while the form is open show up, leaving what the user typed`() = runTest(dispatcher) {
+        val id = dao.insertApplication()
+        val vm = viewModel(id)
+        vm.onTextChange(Form20Field.FullName, "Ravi K")
+
+        // Read from a document before the name was saved, so the stored form doesn't know it's edited.
+        ApplicationRepository(dao).applyExtraction(id) { form, edited ->
+            val read = mapOf(
+                Form20Field.FullName to Candidate("RAVI KUMAR", ExtractionConfidence.High, listOf(1)),
+                Form20Field.ChassisNumber to Candidate("ME4JF50EKPT123456", ExtractionConfidence.High, listOf(1)),
+            )
+            form.withExtracted(MergeResult(read, emptyList()), edited)
+        }
+        advanceUntilIdle()
+
+        assertEquals("Ravi K", vm.state.form.owner.fullName)
+        assertEquals("ME4JF50EKPT123456", vm.state.form.vehicle.chassisNumber)
+        assertEquals("Ravi K", dao.form.owner.fullName)
+        assertEquals("ME4JF50EKPT123456", dao.form.vehicle.chassisNumber)
+        assertEquals(setOf(Form20Field.FullName), ApplicationRepository(dao).get(id)!!.editedFields)
+    }
+
+    @Test
+    fun `a shown error goes once a document fills its field`() = runTest(dispatcher) {
+        val id = dao.insertApplication()
+        val vm = viewModel(id)
+        vm.onNext()
+        assertTrue(Form20Field.FullName in vm.state.errors)
+
+        ApplicationRepository(dao).applyExtraction(id) { form, _ -> form.withText(Form20Field.FullName, "Ravi Kumar") }
+        advanceUntilIdle()
+
+        assertEquals("Ravi Kumar", vm.state.form.owner.fullName)
+        assertFalse(Form20Field.FullName in vm.state.errors)
+    }
 }
+

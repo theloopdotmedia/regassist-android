@@ -3,10 +3,13 @@ package com.theloop.regassist.feature.form.data
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.FinanceInsuranceStep
 import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.OwnerStep
+import com.theloop.regassist.feature.form.domain.changedFields
 import com.theloop.regassist.feature.form.domain.validForm
+import com.theloop.regassist.feature.form.domain.withText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -45,7 +48,7 @@ class ApplicationRepositoryTest {
         repository.setStatus(id, ApplicationStatus.InReview)
         now = 200
 
-        repository.save(id, validForm, FormStep.Review)
+        repository.save(id, validForm, FormStep.Review, Form20().changedFields(validForm))
 
         val saved = repository.observeAll().first().single()
         assertEquals(validForm, saved.form)
@@ -95,20 +98,20 @@ class ApplicationRepositoryTest {
 
     @Test
     fun `keeps the stored step key for the form to match against the config`() = runTest {
-        val id = dao.create(ApplicationEntity(form = "{}", step = "Removed", status = "InReview", updatedAt = 0))
+        val id = dao.create(ApplicationEntity(form = "{}", step = "Removed", status = "InReview", editedFields = "", updatedAt = 0))
         assertEquals(FormStep("Removed"), repository.get(id)!!.step)
     }
 
     @Test
     fun `an unknown stored status lands in review`() = runTest {
-        val id = dao.create(ApplicationEntity(form = "{}", step = "Owner", status = "Removed", updatedAt = 0))
+        val id = dao.create(ApplicationEntity(form = "{}", step = "Owner", status = "Removed", editedFields = "", updatedAt = 0))
         assertEquals(ApplicationStatus.InReview, repository.get(id)!!.status)
     }
 
     @Test
     fun `fields missing from a stored form take their defaults`() = runTest {
         val id = dao.create(
-            ApplicationEntity(form = """{"owner":{"fullName":"Ravi"}}""", step = "Owner", status = "InReview", updatedAt = 0),
+            ApplicationEntity(form = """{"owner":{"fullName":"Ravi"}}""", step = "Owner", status = "InReview", editedFields = "", updatedAt = 0),
         )
         assertEquals(Form20(owner = OwnerDetails(fullName = "Ravi")), repository.get(id)!!.form)
     }
@@ -127,4 +130,43 @@ class ApplicationRepositoryTest {
 
         assertEquals(saved, repository.get(id))
     }
+
+    @Test
+    fun `saving takes only the edited fields from the form, keeping values filled from documents since`() = runTest {
+        val id = repository.save(null, Form20(), OwnerStep)
+        repository.applyExtraction(id) { form, _ -> form.withText(Form20Field.ChassisNumber, "ME4JF50EKPT123456") }
+
+        // The form as it was read before that, with a name typed in.
+        repository.save(id, Form20().withText(Form20Field.FullName, "Ravi"), OwnerStep, setOf(Form20Field.FullName))
+
+        val saved = repository.get(id)!!
+        assertEquals("Ravi", saved.form.owner.fullName)
+        assertEquals("ME4JF50EKPT123456", saved.form.vehicle.chassisNumber)
+        assertEquals(setOf(Form20Field.FullName), saved.editedFields)
+    }
+
+    @Test
+    fun `fields once edited stay edited`() = runTest {
+        val id = repository.save(null, Form20(), OwnerStep, setOf(Form20Field.Mobile))
+
+        repository.save(id, Form20(), OwnerStep, setOf(Form20Field.FullName))
+
+        assertEquals(setOf(Form20Field.Mobile, Form20Field.FullName), repository.get(id)!!.editedFields)
+    }
+
+    @Test
+    fun `values from documents are given the edited fields and change the time only when they change the form`() = runTest {
+        val id = repository.save(null, Form20(), OwnerStep, setOf(Form20Field.FullName))
+        var seen: Set<Form20Field>? = null
+
+        now = 200
+        repository.applyExtraction(id) { form, edited -> form.also { seen = edited } }
+        assertEquals(setOf(Form20Field.FullName), seen)
+        assertEquals(100, repository.get(id)!!.updatedAt)
+
+        repository.applyExtraction(id) { form, _ -> form.withText(Form20Field.Colour, "Black") }
+        assertEquals(200, repository.get(id)!!.updatedAt)
+        assertEquals("Black", repository.get(id)!!.form.vehicle.colour)
+    }
 }
+

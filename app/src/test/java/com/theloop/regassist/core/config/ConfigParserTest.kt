@@ -1,10 +1,12 @@
 package com.theloop.regassist.core.config
 
+import com.theloop.regassist.feature.extraction.domain.ExtractionRules
 import com.theloop.regassist.feature.form.domain.FieldSpec
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import java.time.LocalDate
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -27,7 +29,7 @@ class ConfigParserTest {
         val parsed = ConfigParser.parse(json)
         assertTrue(parsed.ignoredKeys.isEmpty())
         with(parsed.config) {
-            assertEquals("2027.01.2", version)
+            assertEquals("2027.01.3", version)
             assertEquals(LocalDate.of(2027, 1, 5), publishedAt)
             assertTrue(form20.title.isNotBlank())
             assertEquals(listOf("owner", "address", "vehicle", "financeInsurance"), form20.sections.map { it.key })
@@ -147,6 +149,49 @@ class ConfigParserTest {
     }
 
     @Test
+    fun `bundled extraction rules cover every document type, and name only known ones`() {
+        val extraction = bundledConfig.extraction
+        val known = bundledConfig.documents.map { it.type }.toSet() + bundledConfig.detection.keys
+        assertEquals(bundledConfig.documents.map { it.type }.toSet(), extraction.documents.keys)
+        assertTrue(extraction.priority.values.flatten().all { it in known })
+        assertTrue("Maharashtra" in extraction.states)
+        assertTrue(extraction.insurers.isNotEmpty())
+        assertEquals(
+            listOf("SaleCertificate", "Invoice", "Roadworthiness", "Insurance"),
+            extraction.priority[Form20Field.ChassisNumber],
+        )
+    }
+
+    @Test
+    fun `the extraction section is optional`() {
+        assertEquals(ExtractionRules(), ConfigParser.parse(json.edited { remove("extraction") }).config.extraction)
+    }
+
+    @Test
+    fun `extraction of unknown fields, or ones documents don't have, is ignored and reported`() {
+        val rule = buildJsonObject { put("labels", JsonArray(listOf(JsonPrimitive("colour")))) }
+        val withExtra = json.editedExtractionRules("Invoice") { put("favouriteColour", rule); put("ownershipType", rule) }
+
+        val parsed = ConfigParser.parse(withExtra)
+
+        assertEquals(listOf("favouriteColour", "ownershipType"), parsed.ignoredKeys)
+        assertEquals(bundledConfig.extraction, parsed.config.extraction)
+    }
+
+    @Test
+    fun `an extraction rule with a bad pattern, or nothing to find, is rejected`() {
+        val broken = listOf(
+            buildJsonObject { put("labels", JsonArray(listOf(JsonPrimitive("chassis no")))); put("pattern", "[unclosed") },
+            buildJsonObject { put("labels", JsonArray(emptyList())) },
+            buildJsonObject { put("labels", JsonArray(listOf(JsonPrimitive(" ")))) },
+        )
+        broken.forEachIndexed { index, rule ->
+            val text = json.editedExtractionRules("Invoice") { put("chassisNumber", rule) }
+            assertThrows("case $index", InvalidConfigException::class.java) { ConfigParser.parse(text) }
+        }
+    }
+
+    @Test
     fun `versions compare number by number`() {
         assertTrue(compareVersions("2027.01.2", "2027.01.1") > 0)
         assertTrue(compareVersions("2027.10.1", "2027.9.1") > 0)
@@ -192,4 +237,12 @@ class ConfigParserTest {
     private fun String.editedDetection(type: String, rule: JsonObject): String = edited {
         put("detection", JsonObject(getValue("detection").jsonObject + (type to rule)))
     }
+}
+
+/** This config JSON with [change] applied to the extraction rules for [type]. */
+private fun String.editedExtractionRules(type: String, change: MutableMap<String, JsonElement>.() -> Unit): String = edited {
+    val extraction = getValue("extraction").jsonObject
+    val documents = extraction.getValue("documents").jsonObject
+    val rules = JsonObject(documents.getValue(type).jsonObject.toMutableMap().apply(change))
+    put("extraction", JsonObject(extraction + ("documents" to JsonObject(documents + (type to rules)))))
 }

@@ -7,6 +7,8 @@ import com.theloop.regassist.feature.documents.data.DocumentFileStore
 import com.theloop.regassist.feature.documents.data.DocumentRepository
 import com.theloop.regassist.feature.documents.data.documentRow
 import com.theloop.regassist.feature.documents.data.linkedDaos
+import com.theloop.regassist.feature.extraction.data.FakeExtractionDao
+import com.theloop.regassist.feature.extraction.data.testExtraction
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
@@ -52,7 +54,13 @@ class HomeViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     /** A view model whose state is collected, as the screen would. */
-    private fun TestScope.viewModel() = HomeViewModel(repository, documents, testConfigRepository(), backgroundScope).also {
+    private fun TestScope.viewModel() = HomeViewModel(
+        repository,
+        documents,
+        testConfigRepository(),
+        testExtraction(daos.first, documentDao, FakeExtractionDao(documentDao), backgroundScope),
+        backgroundScope,
+    ).also {
         it.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
     }

@@ -1,5 +1,6 @@
 package com.theloop.regassist.feature.form.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -15,6 +16,11 @@ data class ApplicationEntity(
     val step: String,
     /** [com.theloop.regassist.feature.form.domain.ApplicationStatus] name. */
     val status: String,
+    /**
+     * Keys of the [com.theloop.regassist.feature.form.domain.Form20Field]s a person changed,
+     * comma-separated. Values read from documents never replace them.
+     */
+    @ColumnInfo(defaultValue = "") val editedFields: String,
     val updatedAt: Long,
 )
 

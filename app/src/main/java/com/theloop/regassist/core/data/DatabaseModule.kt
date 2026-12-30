@@ -3,6 +3,7 @@ package com.theloop.regassist.core.data
 import android.content.Context
 import androidx.room.Room
 import com.theloop.regassist.feature.documents.data.DocumentDao
+import com.theloop.regassist.feature.extraction.data.ExtractionDao
 import com.theloop.regassist.feature.form.data.ApplicationDao
 import com.theloop.regassist.feature.settings.data.DealerProfileDao
 import dagger.Module
@@ -29,7 +30,7 @@ object DatabaseModule {
     fun database(@ApplicationContext context: Context): AppDatabase =
         // The file keeps the app's earlier name, so existing installs keep their data.
         Room.databaseBuilder(context, AppDatabase::class.java, "regisure.db")
-            .addMigrations(Migration3To4)
+            .addMigrations(*ManualMigrations)
             .build()
 
     @Provides
@@ -40,6 +41,9 @@ object DatabaseModule {
 
     @Provides
     fun dealerProfileDao(db: AppDatabase): DealerProfileDao = db.dealerProfileDao()
+
+    @Provides
+    fun extractionDao(db: AppDatabase): ExtractionDao = db.extractionDao()
 
     @Provides
     @Singleton

@@ -1,5 +1,8 @@
 package com.theloop.regassist.core.config
 
+import com.theloop.regassist.feature.extraction.domain.ExtractableFields
+import com.theloop.regassist.feature.extraction.domain.ExtractionRules
+import com.theloop.regassist.feature.extraction.domain.FieldRule
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.domain.FieldSpec
 import com.theloop.regassist.feature.form.domain.Form20Field
@@ -72,7 +75,9 @@ object ConfigParser {
         val layout = Form20Layout(raw.form20.title, raw.form20.sections.mapNotNull { it.toSection(ignoredKeys) })
         checkLayout(layout)
 
-        val config = AppConfig(raw.version, publishedAt, layout, raw.documents, raw.detection, raw.catalog)
+        val extraction = raw.extraction?.toRules(ignoredKeys) ?: ExtractionRules()
+
+        val config = AppConfig(raw.version, publishedAt, layout, raw.documents, raw.detection, extraction, raw.catalog)
         return ParsedConfig(config, ignoredKeys)
     }
 
@@ -84,6 +89,32 @@ object ConfigParser {
         }
         // A section of only unknown fields would be an empty step.
         return if (specs.isEmpty()) null else FormSection(key, label, specs)
+    }
+
+    // A field this app doesn't know, or can't read from documents, is skipped like an unknown form field.
+    private fun RawExtraction.toRules(ignoredKeys: MutableList<String>): ExtractionRules {
+        fun field(key: String): Form20Field? =
+            fieldsByKey[key]?.takeIf { it in ExtractableFields } ?: null.also { ignoredKeys += key }
+        val rules = documents.mapValues { (type, fields) ->
+            fields.mapNotNull { (key, rule) ->
+                checkFieldRule(type, key, rule)
+                field(key)?.let { it to rule }
+            }.toMap()
+        }
+        val order = priority.mapNotNull { (key, types) -> field(key)?.let { it to types } }.toMap()
+        return ExtractionRules(rules, insurers, states, order)
+    }
+
+    private fun checkFieldRule(type: String, key: String, rule: FieldRule) {
+        ensure(rule.labels.isNotEmpty() || rule.pattern != null) { "Extraction of $key from $type needs labels or a pattern" }
+        ensure(rule.labels.none(String::isBlank)) { "Extraction of $key from $type has a blank label" }
+        rule.pattern?.let { pattern ->
+            try {
+                Regex(pattern)
+            } catch (e: PatternSyntaxException) {
+                throw InvalidConfigException("Extraction pattern for $key from $type isn't a valid regex: $pattern", e)
+            }
+        }
     }
 
     private fun checkLayout(layout: Form20Layout) {
@@ -135,7 +166,17 @@ private class RawConfig(
     val form20: RawForm,
     val documents: List<DocumentRule>,
     val detection: Map<String, DetectionRule>,
+    // Optional: a config without it reads no values from documents.
+    val extraction: RawExtraction? = null,
     val catalog: VehicleCatalog,
+)
+
+@Serializable
+private class RawExtraction(
+    val documents: Map<String, Map<String, FieldRule>> = emptyMap(),
+    val insurers: List<String> = emptyList(),
+    val states: List<String> = emptyList(),
+    val priority: Map<String, List<String>> = emptyMap(),
 )
 
 @Serializable

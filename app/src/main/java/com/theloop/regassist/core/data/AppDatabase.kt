@@ -8,11 +8,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import com.theloop.regassist.feature.documents.data.DocumentDao
 import com.theloop.regassist.feature.documents.data.DocumentEntity
+import com.theloop.regassist.feature.extraction.data.ExtractedValueEntity
+import com.theloop.regassist.feature.extraction.data.ExtractionDao
 import com.theloop.regassist.feature.form.data.ApplicationDao
 import com.theloop.regassist.feature.form.data.ApplicationEntity
 import com.theloop.regassist.feature.form.data.StatusChangeEntity
 import com.theloop.regassist.feature.settings.data.DealerProfileDao
 import com.theloop.regassist.feature.settings.data.DealerProfileEntity
+
+/** The migrations Room can't write itself, for every way the database is opened. */
+internal val ManualMigrations = arrayOf(Migration3To4, Migration5To6)
 
 @Database(
     entities = [
@@ -20,8 +25,9 @@ import com.theloop.regassist.feature.settings.data.DealerProfileEntity
         StatusChangeEntity::class,
         DocumentEntity::class,
         DealerProfileEntity::class,
+        ExtractedValueEntity::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3, spec = AppDatabase.DraftsToForms::class),
@@ -35,6 +41,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun documentDao(): DocumentDao
 
     abstract fun dealerProfileDao(): DealerProfileDao
+
+    abstract fun extractionDao(): ExtractionDao
 
     /** The table holds every form now, and "completed" became "submitted". */
     @RenameTable(fromTableName = "form20_drafts", toTableName = "forms")
