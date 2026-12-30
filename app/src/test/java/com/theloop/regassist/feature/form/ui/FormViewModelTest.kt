@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.theloop.regassist.core.config.bundledConfig
 import com.theloop.regassist.core.config.testConfigRepository
+import com.theloop.regassist.feature.application.ui.ApplicationRoute
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.FakeApplicationDao
 import com.theloop.regassist.feature.form.data.insertApplication
@@ -52,7 +53,8 @@ import org.junit.Test
 class FormViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val dao = FakeApplicationDao()
+    private var hasDocuments = false
+    private val dao = FakeApplicationDao(hasDocuments = { hasDocuments })
     private val dealerDao = FakeDealerProfileDao()
 
     @Before
@@ -66,10 +68,12 @@ class FormViewModelTest {
     // The view model validates against the real clock, so dates are relative to it.
     private val today = LocalDate.now()
 
-    /** Opens the form with [formId], or a new one. */
-    private fun TestScope.viewModel(formId: Long? = null) =
+    /** Opens the form with [formId], or a new one; [isNew] when the application was just created for it. */
+    private fun TestScope.viewModel(formId: Long? = null, isNew: Boolean = false) =
         FormViewModel(
-            SavedStateHandle(formId?.let { mapOf(FormRoute.FORM_ID to it) } ?: emptyMap()),
+            SavedStateHandle(
+                formId?.let { mapOf(ApplicationRoute.APPLICATION_ID to it, ApplicationRoute.IS_NEW to isNew) } ?: emptyMap(),
+            ),
             ApplicationRepository(dao),
             testConfigRepository(),
             DealerProfileRepository(dealerDao),
@@ -756,6 +760,54 @@ class FormViewModelTest {
         vm.close()
         advanceUntilIdle()
         assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
+    fun `a new application left untouched is discarded on close`() = runTest(dispatcher) {
+        val vm = viewModel(dao.insertApplication(), isNew = true)
+
+        vm.close()
+        advanceUntilIdle()
+
+        assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
+    fun `a new application is kept once something is typed, even just before closing`() = runTest(dispatcher) {
+        val vm = viewModel(dao.insertApplication(), isNew = true)
+        vm.onTextChange(Form20Field.FullName, "Ravi")
+
+        vm.close()
+        advanceUntilIdle()
+
+        assertEquals("Ravi", dao.form.owner.fullName)
+    }
+
+    @Test
+    fun `a new application with documents is kept`() = runTest(dispatcher) {
+        val vm = viewModel(dao.insertApplication(), isNew = true)
+        hasDocuments = true
+
+        vm.close()
+        advanceUntilIdle()
+
+        assertEquals(1, dao.rows.size)
+    }
+
+    @Test
+    fun `an existing blank application is never discarded`() = runTest(dispatcher) {
+        val vm = viewModel(dao.insertApplication())
+
+        vm.close()
+        advanceUntilIdle()
+
+        assertEquals(1, dao.rows.size)
+    }
+
+    @Test
+    fun `a new application focuses the first field, an opened one doesn't`() = runTest(dispatcher) {
+        assertEquals(Form20Field.FullName, viewModel(dao.insertApplication(), isNew = true).state.focusField)
+        assertNull(viewModel(dao.insertApplication()).state.focusField)
     }
 
     @Test

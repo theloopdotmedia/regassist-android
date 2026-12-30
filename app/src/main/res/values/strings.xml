@@ -59,7 +59,7 @@
     <string name="cd_clear_search">Clear search</string>
     <string name="filter_all">All</string>
     <string name="filter_with_count">%1$s · %2$d</string>
-    <string name="action_new_form">New form</string>
+    <string name="action_new_form">New application</string>
     <string name="unnamed_owner">Unnamed owner</string>
     <string name="model_not_selected">Model not selected</string>
     <string name="chassis_masked">Chassis ···%1$s</string>
@@ -67,14 +67,57 @@
     <string name="cd_delete">Delete</string>
     <string name="cd_chassis_ending">Chassis number ending in %1$s</string>
     <string name="cd_edit_section">Edit %1$s</string>
-    <string name="cd_close_form">Close form</string>
-    <string name="form_deleted">Form deleted</string>
+        <string name="form_deleted">Form deleted</string>
     <string name="action_undo">Undo</string>
     <string name="empty_title">No forms yet</string>
-    <string name="empty_message">Start a Form 20 for your first customer. Your progress saves as you type, so you can finish later.</string>
-    <string name="action_start_first_form">Start a new form</string>
+    <string name="empty_message">Start with your first customer\'s documents, then fill in Form 20. Everything saves as you go, so you can finish later.</string>
+    <string name="action_start_first_form">Start a new application</string>
     <string name="no_results_title">No matching forms</string>
     <string name="no_results_message">Try a different name, chassis or mobile number, or clear the filter.</string>
+
+    <!-- Application -->
+    <string name="application_title_new">New application</string>
+    <string name="cd_close_application">Close application</string>
+    <string name="tab_documents">Documents</string>
+    <string name="tab_form">Form</string>
+
+    <!-- Documents -->
+    <string name="action_add_documents">Add documents</string>
+    <string name="action_scan">Scan</string>
+    <string name="action_upload">Upload PDF or photos</string>
+    <string name="add_scan_description">Use the camera, or pick photos to turn into one PDF</string>
+    <string name="add_upload_description">PDF, JPG, PNG, WEBP or HEIC, up to 20 MB each</string>
+    <string name="documents_empty_title">Add the customer\'s documents</string>
+    <string name="documents_empty_message">Scan or upload each of these: %1$s.</string>
+    <string name="checklist_title">Required documents</string>
+    <string name="checklist_not_checked">Not checked yet</string>
+    <string name="cd_document_added">Added</string>
+    <string name="document_detecting">Detecting…</string>
+    <string name="document_details">%1$s · %2$s</string>
+    <plurals name="page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="cd_document_page">Page %1$d of %2$d</string>
+    <string name="document_unreadable">This document can\'t be shown</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_close_viewer">Close document</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="delete_document_title">Delete this document?</string>
+    <string name="delete_document_message">It\'s removed from this phone. You can scan or upload it again later.</string>
+    <string name="adding_progress">Adding %1$d of %2$d…</string>
+    <plurals name="files_not_added">
+        <item quantity="one">%d file wasn\'t added</item>
+        <item quantity="other">%d files weren\'t added</item>
+    </plurals>
+    <string name="import_too_large">%1$s is over 20 MB. Scan it instead, or upload a smaller copy.</string>
+    <string name="import_unsupported">%1$s isn\'t a PDF or photo. Upload a PDF, JPG, PNG, WEBP or HEIC.</string>
+    <string name="import_unreadable">%1$s couldn\'t be opened. It may be damaged or password-protected.</string>
+    <string name="import_storage_failed">%1$s couldn\'t be saved. Free up some space and try again.</string>
+    <string name="scanner_unavailable">The scanner isn\'t available on this phone. Upload a PDF or photo instead.</string>
 
     <!-- Form wizard -->
     <string name="step_review">Review</string>

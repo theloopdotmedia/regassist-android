@@ -58,6 +58,10 @@ class ApplicationRepository internal constructor(
 
     suspend fun delete(id: Long) = dao.delete(id)
 
+    /** Deletes a new application that was left as it was created: nothing typed, no documents. */
+    suspend fun discardIfEmpty(id: Long) =
+        dao.deleteIfEmpty(id, Form20Json.encode(Form20()), ApplicationStatus.DocumentsPending.name)
+
     /** Puts a deleted application back exactly as it was, history included, for undo. */
     suspend fun restore(saved: SavedApplication) {
         dao.restore(

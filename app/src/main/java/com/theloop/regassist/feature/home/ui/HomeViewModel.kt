@@ -6,17 +6,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.theloop.regassist.core.config.ConfigRepository
+import com.theloop.regassist.core.data.ApplicationScope
+import com.theloop.regassist.feature.documents.data.DocumentEntity
+import com.theloop.regassist.feature.documents.data.DocumentRepository
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.SavedApplication
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
+import com.theloop.regassist.feature.form.domain.Form20
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -30,7 +38,12 @@ data class HomeUiState(
 }
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(private val repository: ApplicationRepository) : ViewModel() {
+class HomeViewModel @Inject constructor(
+    private val repository: ApplicationRepository,
+    private val documents: DocumentRepository,
+    private val configs: ConfigRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
+) : ViewModel() {
 
     // Compose state rather than a flow, so the search field never lags behind typing.
     var query by mutableStateOf("")
@@ -57,12 +70,57 @@ class HomeViewModel @Inject constructor(private val repository: ApplicationRepos
         filter.value = status.takeIf { it != filter.value }
     }
 
+    // Deleted applications whose deletion can still be undone, with their document rows. Their
+    // files stay until then. The lock keeps a quick undo from running before its delete.
+    private val pendingDeletes = mutableMapOf<Long, List<DocumentEntity>>()
+    private val deleteLock = Mutex()
+
+    private var isCreating = false
+
+    /** Stores a new, empty application and returns its id; null if one is already being created. */
+    suspend fun createApplication(): Long? {
+        if (isCreating) return null
+        isCreating = true
+        return try {
+            repository.save(null, Form20(), configs.config.value.form20.steps.first())
+        } finally {
+            isCreating = false
+        }
+    }
+
     fun onDelete(form: SavedApplication) {
-        viewModelScope.launch { repository.delete(form.id) }
+        viewModelScope.launch {
+            deleteLock.withLock {
+                pendingDeletes[form.id] = documents.snapshot(form.id)
+                repository.delete(form.id)
+            }
+        }
     }
 
     fun onUndoDelete(form: SavedApplication) {
-        viewModelScope.launch { repository.restore(form) }
+        viewModelScope.launch {
+            deleteLock.withLock {
+                val rows = pendingDeletes.remove(form.id) ?: return@withLock
+                repository.restore(form)
+                documents.restore(rows)
+            }
+        }
+    }
+
+    /** The deletion of [form] can no longer be undone, so its files go. */
+    fun onUndoWindowClosed(form: SavedApplication) {
+        viewModelScope.launch {
+            deleteLock.withLock {
+                if (pendingDeletes.remove(form.id) != null) documents.deleteFiles(form.id)
+            }
+        }
+    }
+
+    // Nothing can be undone once the list is gone.
+    override fun onCleared() {
+        val ids = pendingDeletes.keys.toList()
+        pendingDeletes.clear()
+        if (ids.isNotEmpty()) appScope.launch { ids.forEach { documents.deleteFiles(it) } }
     }
 
     private companion object {

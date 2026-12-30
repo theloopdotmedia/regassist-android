@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.theloop.regassist.core.config.AppConfig
 import com.theloop.regassist.core.config.ConfigRepository
 import com.theloop.regassist.core.data.ApplicationScope
+import com.theloop.regassist.feature.application.ui.ApplicationRoute
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.data.VehicleVariant
@@ -85,7 +86,7 @@ data class FormUiState(
     fun validate(): Map<Form20Field, FieldError> = Form20Validator.validate(form, layout.requiredFields)
 }
 
-/** Opens the application with [FormRoute.formId], or a new one. */
+/** Opens the application with [ApplicationRoute.applicationId], or, without one, a form not yet stored. */
 @HiltViewModel
 class FormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -98,7 +99,9 @@ class FormViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(configs.config.value.let { FormUiState(it.form20, it.catalog) })
     val uiState: StateFlow<FormUiState> = _uiState.asStateFlow()
 
-    private var formId: Long? = savedStateHandle.get<Long>(FormRoute.FORM_ID)?.takeIf { it != FormRoute.NEW }
+    private var formId: Long? = savedStateHandle.get<Long>(ApplicationRoute.APPLICATION_ID)
+
+    private val isNew: Boolean = savedStateHandle.get<Boolean>(ApplicationRoute.IS_NEW) ?: (formId == null)
 
     // What's in the database, so unchanged forms aren't rewritten (which would reorder the list).
     private var lastSaved = SaveSnapshot(Form20(), _uiState.value.step)
@@ -121,7 +124,7 @@ class FormViewModel @Inject constructor(
             }
             _uiState.update { state ->
                 // A new form is ready for typing straight away.
-                val first = firstEntryField(state.layout.steps.first(), state.form, state.layout).takeIf { formId == null }
+                val first = firstEntryField(state.layout.steps.first(), state.form, state.layout).takeIf { isNew }
                 state.copy(isLoading = false, focusField = first)
             }
             autoSave()
@@ -129,9 +132,12 @@ class FormViewModel @Inject constructor(
     }
 
     // Leaving within the debounce window would lose the last edits, so save once more on a
-    // scope that outlives this screen.
+    // scope that outlives this screen. Only then can a new application be told to be empty.
     override fun onCleared() {
-        appScope.launch { saveCurrent() }
+        appScope.launch {
+            saveCurrent()
+            if (isNew) formId?.let { applications.discardIfEmpty(it) }
+        }
     }
 
     fun onTextChange(field: Form20Field, value: String) {

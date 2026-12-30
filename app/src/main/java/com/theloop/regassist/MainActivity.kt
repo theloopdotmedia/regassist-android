@@ -7,10 +7,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.theloop.regassist.core.ui.theme.Motion
 import com.theloop.regassist.core.ui.theme.RegiSureTheme
-import com.theloop.regassist.feature.form.ui.FormRoute
-import com.theloop.regassist.feature.form.ui.FormScreen
+import com.theloop.regassist.feature.application.ui.ApplicationRoute
+import com.theloop.regassist.feature.application.ui.ApplicationScreen
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.home.ui.HomeRoute
 import com.theloop.regassist.feature.home.ui.HomeScreen
 import com.theloop.regassist.feature.settings.ui.SettingsRoute
@@ -35,13 +37,20 @@ class MainActivity : ComponentActivity() {
                 ) {
                     composable<HomeRoute> {
                         HomeScreen(
-                            onOpenForm = { navController.navigate(FormRoute(it)) },
-                            onNewForm = { navController.navigate(FormRoute()) },
+                            onOpenApplication = {
+                                // Straight to the form once the documents are in.
+                                val startOnForm = it.status != ApplicationStatus.DocumentsPending
+                                navController.navigate(ApplicationRoute(it.id, startOnForm = startOnForm))
+                            },
+                            onApplicationCreated = { navController.navigate(ApplicationRoute(it, isNew = true)) },
                             onOpenSettings = { navController.navigate(SettingsRoute) },
                         )
                     }
-                    composable<FormRoute> {
-                        FormScreen(
+                    composable<ApplicationRoute> { entry ->
+                        val route = entry.toRoute<ApplicationRoute>()
+                        ApplicationScreen(
+                            isNew = route.isNew,
+                            startOnForm = route.startOnForm,
                             onClose = { navController.popBackStack() },
                             onOpenSettings = { navController.navigate(SettingsRoute) },
                         )

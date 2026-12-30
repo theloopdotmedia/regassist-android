@@ -1,4 +1,4 @@
-package com.theloop.regassist.feature.home.ui
+package com.theloop.regassist.core.ui
 
 import java.time.Instant
 import java.time.LocalDate
@@ -8,10 +8,10 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
- * When a form was last edited: the time for today, day and month for this year, or the full date
- * for older forms. Same style as most mail and chat apps.
+ * A short label for when something happened: the time for today, day and month for this year, or
+ * the full date for older ones. Same style as most mail and chat apps.
  */
-internal fun updatedLabel(
+internal fun timestampLabel(
     epochMillis: Long,
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),

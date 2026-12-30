@@ -2,6 +2,7 @@ package com.theloop.regassist.core.data
 
 import android.content.Context
 import androidx.room.Room
+import com.theloop.regassist.feature.documents.data.DocumentDao
 import com.theloop.regassist.feature.form.data.ApplicationDao
 import com.theloop.regassist.feature.settings.data.DealerProfileDao
 import dagger.Module
@@ -33,6 +34,9 @@ object DatabaseModule {
 
     @Provides
     fun applicationDao(db: AppDatabase): ApplicationDao = db.applicationDao()
+
+    @Provides
+    fun documentDao(db: AppDatabase): DocumentDao = db.documentDao()
 
     @Provides
     fun dealerProfileDao(db: AppDatabase): DealerProfileDao = db.dealerProfileDao()

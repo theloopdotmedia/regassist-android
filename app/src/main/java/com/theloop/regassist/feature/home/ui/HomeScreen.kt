@@ -59,6 +59,7 @@ import com.theloop.regassist.core.ui.PreviewSurface
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.StatusChip
 import com.theloop.regassist.core.ui.ThemePreviews
+import com.theloop.regassist.core.ui.timestampLabel
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.data.SavedApplication
 import com.theloop.regassist.feature.form.domain.Form20
@@ -72,8 +73,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
-    onOpenForm: (Long) -> Unit,
-    onNewForm: () -> Unit,
+    onOpenApplication: (SavedApplication) -> Unit,
+    onApplicationCreated: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -90,8 +91,8 @@ fun HomeScreen(
         snackbarHostState = snackbarHostState,
         onQueryChange = viewModel::onQueryChange,
         onFilterChange = viewModel::onFilterChange,
-        onOpenForm = onOpenForm,
-        onNewForm = onNewForm,
+        onOpenForm = onOpenApplication,
+        onNewForm = { scope.launch { viewModel.createApplication()?.let(onApplicationCreated) } },
         onOpenSettings = onOpenSettings,
         onDelete = { form ->
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
@@ -99,12 +100,17 @@ fun HomeScreen(
             scope.launch {
                 // Replace any earlier undo offer; that deletion is then final.
                 snackbarHostState.currentSnackbarData?.dismiss()
-                val result = snackbarHostState.showSnackbar(
-                    message = deletedMessage,
-                    actionLabel = undoLabel,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) viewModel.onUndoDelete(form)
+                var undone = false
+                try {
+                    undone = snackbarHostState.showSnackbar(
+                        message = deletedMessage,
+                        actionLabel = undoLabel,
+                        duration = SnackbarDuration.Long,
+                    ) == SnackbarResult.ActionPerformed
+                } finally {
+                    // Also when leaving Home cancels the snackbar: there's no undoing it then.
+                    if (undone) viewModel.onUndoDelete(form) else viewModel.onUndoWindowClosed(form)
+                }
             }
         },
     )
@@ -117,7 +123,7 @@ private fun HomeContent(
     snackbarHostState: SnackbarHostState,
     onQueryChange: (String) -> Unit,
     onFilterChange: (ApplicationStatus?) -> Unit,
-    onOpenForm: (Long) -> Unit,
+    onOpenForm: (SavedApplication) -> Unit,
     onNewForm: () -> Unit,
     onOpenSettings: () -> Unit,
     onDelete: (SavedApplication) -> Unit,
@@ -240,7 +246,7 @@ private fun StatusFilters(state: HomeUiState, onFilterChange: (ApplicationStatus
 @Composable
 private fun FormList(
     forms: List<SavedApplication>,
-    onOpenForm: (Long) -> Unit,
+    onOpenForm: (SavedApplication) -> Unit,
     onDelete: (SavedApplication) -> Unit,
 ) {
     LazyColumn(
@@ -250,7 +256,7 @@ private fun FormList(
     ) {
         items(forms, key = { it.id }) { form ->
             SwipeToDelete(onDelete = { onDelete(form) }, modifier = Modifier.animateItem()) {
-                FormCard(form, onClick = { onOpenForm(form.id) }, onDelete = { onDelete(form) })
+                FormCard(form, onClick = { onOpenForm(form) }, onDelete = { onDelete(form) })
             }
         }
     }
@@ -336,7 +342,7 @@ private fun FormCard(saved: SavedApplication, onClick: () -> Unit, onDelete: () 
                         .semantics { chassisDescription?.let { contentDescription = it } },
                 )
                 Text(
-                    text = updatedLabel(saved.updatedAt),
+                    text = timestampLabel(saved.updatedAt),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

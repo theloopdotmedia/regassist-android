@@ -1,13 +1,20 @@
 package com.theloop.regassist.feature.home.ui
 
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.ViewModelStore
+import com.theloop.regassist.core.config.testConfigRepository
+import com.theloop.regassist.feature.documents.data.DocumentFileStore
+import com.theloop.regassist.feature.documents.data.DocumentRepository
+import com.theloop.regassist.feature.documents.data.documentRow
+import com.theloop.regassist.feature.documents.data.linkedDaos
 import com.theloop.regassist.feature.form.data.ApplicationRepository
-import com.theloop.regassist.feature.form.data.FakeApplicationDao
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.OwnerStep
 import com.theloop.regassist.feature.form.domain.validForm
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.launchIn
@@ -29,7 +36,14 @@ import org.junit.Test
 class HomeViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val repository = ApplicationRepository(FakeApplicationDao())
+    private val daos = linkedDaos()
+    private val documentDao = daos.second
+    private val repository = ApplicationRepository(daos.first)
+    private val filesDir = Files.createTempDirectory("files").toFile()
+    private val documents = DocumentRepository(
+        documentDao,
+        DocumentFileStore(filesDir, Files.createTempDirectory("cache").toFile(), { error("No picker in tests") }, dispatcher),
+    ) { 0L }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -38,7 +52,7 @@ class HomeViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     /** A view model whose state is collected, as the screen would. */
-    private fun TestScope.viewModel() = HomeViewModel(repository).also {
+    private fun TestScope.viewModel() = HomeViewModel(repository, documents, testConfigRepository(), backgroundScope).also {
         it.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
     }
@@ -173,5 +187,78 @@ class HomeViewModelTest {
         vm.onUndoDelete(form)
         advanceUntilIdle()
         assertEquals(listOf(form), vm.state.forms)
+    }
+
+    /** A document stored for application [id], as a file and a row. */
+    private suspend fun addDocument(id: Long): File {
+        val file = File(filesDir, "applications/$id/documents/scan.pdf").apply {
+            parentFile!!.mkdirs()
+            writeText("%PDF")
+        }
+        documentDao.insert(documentRow(id, file.path))
+        return file
+    }
+
+    @Test
+    fun `a deleted application keeps its files until the undo window closes`() = runTest(dispatcher) {
+        save("Ravi")
+        val vm = viewModel()
+        val form = vm.state.forms.single()
+        val file = addDocument(form.id)
+
+        vm.onDelete(form)
+        advanceUntilIdle()
+        assertTrue(documentDao.rows.isEmpty())
+        assertTrue(file.exists())
+
+        vm.onUndoWindowClosed(form)
+        advanceUntilIdle()
+        assertFalse(File(filesDir, "applications/${form.id}").exists())
+    }
+
+    @Test
+    fun `undo brings back the documents with their files`() = runTest(dispatcher) {
+        save("Ravi")
+        val vm = viewModel()
+        val form = vm.state.forms.single()
+        val file = addDocument(form.id)
+        val rows = documentDao.rows
+
+        vm.onDelete(form)
+        advanceUntilIdle()
+        vm.onUndoDelete(form)
+        advanceUntilIdle()
+        // The snackbar reports its end after the undo; that must not remove anything.
+        vm.onUndoWindowClosed(form)
+        advanceUntilIdle()
+
+        assertEquals(rows, documentDao.rows)
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun `leaving home ends the undo window`() = runTest(dispatcher) {
+        save("Ravi")
+        val vm = viewModel()
+        val form = vm.state.forms.single()
+        addDocument(form.id)
+
+        vm.onDelete(form)
+        advanceUntilIdle()
+        ViewModelStore().apply { put("home", vm) }.clear()
+        advanceUntilIdle()
+
+        assertFalse(File(filesDir, "applications/${form.id}").exists())
+    }
+
+    @Test
+    fun `a new application starts empty, waiting for documents`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        val id = vm.createApplication()!!
+
+        val saved = repository.get(id)!!
+        assertEquals(Form20(), saved.form)
+        assertEquals(ApplicationStatus.DocumentsPending, saved.status)
     }
 }

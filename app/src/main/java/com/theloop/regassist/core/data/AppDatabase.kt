@@ -6,9 +6,10 @@ import androidx.room.RenameColumn
 import androidx.room.RenameTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import com.theloop.regassist.feature.documents.data.DocumentDao
+import com.theloop.regassist.feature.documents.data.DocumentEntity
 import com.theloop.regassist.feature.form.data.ApplicationDao
 import com.theloop.regassist.feature.form.data.ApplicationEntity
-import com.theloop.regassist.feature.form.data.DocumentEntity
 import com.theloop.regassist.feature.form.data.StatusChangeEntity
 import com.theloop.regassist.feature.settings.data.DealerProfileDao
 import com.theloop.regassist.feature.settings.data.DealerProfileEntity
@@ -28,6 +29,8 @@ import com.theloop.regassist.feature.settings.data.DealerProfileEntity
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun applicationDao(): ApplicationDao
+
+    abstract fun documentDao(): DocumentDao
 
     abstract fun dealerProfileDao(): DealerProfileDao
 

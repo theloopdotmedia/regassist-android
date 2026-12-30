@@ -10,7 +10,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
 /** In-memory [ApplicationDao] that behaves like Room for the queries the app uses, cascade included. */
-internal class FakeApplicationDao : ApplicationDao() {
+internal class FakeApplicationDao(
+    /** Whether an application has documents, which live in another table. */
+    private val hasDocuments: (Long) -> Boolean = { false },
+    /** Called after an application is deleted, to cascade to documents. */
+    private val onDelete: (Long) -> Unit = {},
+) : ApplicationDao() {
     private val applications = MutableStateFlow(emptyList<ApplicationEntity>())
     private val changes = MutableStateFlow(emptyList<StatusChangeEntity>())
     val rows: List<ApplicationEntity> get() = applications.value
@@ -48,6 +53,11 @@ internal class FakeApplicationDao : ApplicationDao() {
     override suspend fun delete(id: Long) {
         applications.update { rows -> rows.filterNot { it.id == id } }
         changes.update { rows -> rows.filterNot { it.applicationId == id } }
+        onDelete(id)
+    }
+
+    override suspend fun deleteIfEmpty(id: Long, blankForm: String, status: String) {
+        if (rows.any { it.id == id && it.form == blankForm && it.status == status } && !hasDocuments(id)) delete(id)
     }
 
     private fun updateRow(id: Long, change: (ApplicationEntity) -> ApplicationEntity) {

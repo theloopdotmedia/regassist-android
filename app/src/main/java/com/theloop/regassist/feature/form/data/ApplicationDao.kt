@@ -53,6 +53,13 @@ abstract class ApplicationDao {
     @Query("DELETE FROM applications WHERE id = :id")
     abstract suspend fun delete(id: Long)
 
+    /** Deletes the application if it still has [blankForm] and [status], and no documents. */
+    @Query(
+        "DELETE FROM applications WHERE id = :id AND form = :blankForm AND status = :status " +
+            "AND NOT EXISTS (SELECT 1 FROM documents WHERE applicationId = :id)",
+    )
+    abstract suspend fun deleteIfEmpty(id: Long, blankForm: String, status: String)
+
     @Insert
     protected abstract suspend fun insert(application: ApplicationEntity): Long
 

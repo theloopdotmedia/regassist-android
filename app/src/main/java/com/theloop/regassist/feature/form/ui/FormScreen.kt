@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -40,7 +39,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.R
 import com.theloop.regassist.core.scan.TextScanner
-import com.theloop.regassist.core.ui.CloseTopBar
 import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.StepProgressBar
@@ -147,20 +145,13 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                // Progress is saved as the user types, so closing never loses work.
-                CloseTopBar(
-                    closeDescription = stringResource(R.string.cd_close_form),
-                    onClose = onClose,
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    StepProgressBar(
-                        steps = state.layout.sections.map { it.label } + stringResource(R.string.step_review),
-                        currentStep = state.stepIndex,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(top = Spacing.sm),
-                    )
-                }
+                // The application screen above has the close button. Progress is saved as the
+                // user types, so closing never loses work.
+                StepProgressBar(
+                    steps = state.layout.sections.map { it.label } + stringResource(R.string.step_review),
+                    currentStep = state.stepIndex,
+                    modifier = Modifier.padding(Spacing.md),
+                )
             },
             bottomBar = {
                 // Sits above the keyboard so Next is always one tap away.
