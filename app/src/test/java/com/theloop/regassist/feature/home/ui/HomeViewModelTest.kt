@@ -1,10 +1,10 @@
 package com.theloop.regassist.feature.home.ui
 
 import androidx.compose.runtime.snapshots.Snapshot
-import com.theloop.regassist.feature.form.data.FakeForm20Dao
-import com.theloop.regassist.feature.form.data.FormRepository
+import com.theloop.regassist.feature.form.data.ApplicationRepository
+import com.theloop.regassist.feature.form.data.FakeApplicationDao
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.validForm
@@ -29,7 +29,7 @@ import org.junit.Test
 class HomeViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val repository = FormRepository(FakeForm20Dao())
+    private val repository = ApplicationRepository(FakeApplicationDao())
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -45,7 +45,7 @@ class HomeViewModelTest {
 
     private val HomeViewModel.state get() = uiState.value
 
-    private val HomeViewModel.names get() = state.forms.map { it.form.owner.name }
+    private val HomeViewModel.names get() = state.forms.map { it.form.owner.fullName }
 
     // Compose applies snapshot changes once a frame; there are no frames in a unit test.
     private fun TestScope.search(vm: HomeViewModel, query: String) {
@@ -54,16 +54,18 @@ class HomeViewModelTest {
         advanceUntilIdle()
     }
 
-    private suspend fun save(name: String, mobile: String = "", chassis: String = "", submitted: Boolean = false) {
+    private suspend fun save(
+        name: String,
+        mobile: String = "",
+        chassis: String = "",
+        status: ApplicationStatus = ApplicationStatus.DocumentsPending,
+    ) {
         val form = Form20(
-            owner = OwnerDetails(name = name, mobile = mobile),
+            owner = OwnerDetails(fullName = name, mobile = mobile),
             vehicle = validForm.vehicle.copy(chassisNumber = chassis),
         )
-        repository.save(null, form, FormStep.Owner, submitted)
-    }
-
-    private suspend fun saveReady(name: String) {
-        repository.save(null, validForm.copy(owner = validForm.owner.copy(name = name)), FormStep.Review, false)
+        val id = repository.save(null, form, FormStep.Owner)
+        repository.setStatus(id, status)
     }
 
     @Test
@@ -75,15 +77,20 @@ class HomeViewModelTest {
 
     @Test
     fun `lists saved forms with their status counts`() = runTest(dispatcher) {
-        save("Draft one")
-        saveReady("Ready one")
-        save("Submitted one", submitted = true)
+        save("Pending one")
+        save("Review one", status = ApplicationStatus.InReview)
+        save("Review two", status = ApplicationStatus.InReview)
+        save("Rejected one", status = ApplicationStatus.Rejected)
 
         val vm = viewModel()
 
-        assertEquals(3, vm.state.forms.size)
+        assertEquals(4, vm.state.forms.size)
         assertEquals(
-            mapOf(FormStatus.Draft to 1, FormStatus.Ready to 1, FormStatus.Submitted to 1),
+            mapOf(
+                ApplicationStatus.DocumentsPending to 1,
+                ApplicationStatus.InReview to 2,
+                ApplicationStatus.Rejected to 1,
+            ),
             vm.state.counts,
         )
     }
@@ -123,16 +130,16 @@ class HomeViewModelTest {
 
     @Test
     fun `filters by status and clears when the same status is chosen again`() = runTest(dispatcher) {
-        save("Draft one")
-        saveReady("Ready one")
+        save("Pending one")
+        save("Registered one", status = ApplicationStatus.Registered)
         val vm = viewModel()
 
-        vm.onFilterChange(FormStatus.Ready)
+        vm.onFilterChange(ApplicationStatus.Registered)
         advanceUntilIdle()
-        assertEquals(listOf("Ready one"), vm.names)
-        assertEquals(FormStatus.Ready, vm.state.filter)
+        assertEquals(listOf("Registered one"), vm.names)
+        assertEquals(ApplicationStatus.Registered, vm.state.filter)
 
-        vm.onFilterChange(FormStatus.Ready)
+        vm.onFilterChange(ApplicationStatus.Registered)
         advanceUntilIdle()
         assertNull(vm.state.filter)
         assertEquals(2, vm.state.forms.size)
@@ -140,22 +147,22 @@ class HomeViewModelTest {
 
     @Test
     fun `search and filter combine, while counts cover every form`() = runTest(dispatcher) {
-        save("Ravi Draft")
-        saveReady("Ravi Ready")
-        saveReady("Priya Ready")
+        save("Ravi Pending")
+        save("Ravi Review", status = ApplicationStatus.InReview)
+        save("Priya Review", status = ApplicationStatus.InReview)
         val vm = viewModel()
 
         search(vm, "ravi")
-        vm.onFilterChange(FormStatus.Ready)
+        vm.onFilterChange(ApplicationStatus.InReview)
         advanceUntilIdle()
 
-        assertEquals(listOf("Ravi Ready"), vm.names)
+        assertEquals(listOf("Ravi Review"), vm.names)
         assertEquals(3, vm.state.total)
     }
 
     @Test
-    fun `delete removes a form and undo brings it back`() = runTest(dispatcher) {
-        save("Ravi")
+    fun `delete removes a form and undo brings it back with its history`() = runTest(dispatcher) {
+        save("Ravi", status = ApplicationStatus.SubmittedToRto)
         val vm = viewModel()
         val form = vm.state.forms.single()
 

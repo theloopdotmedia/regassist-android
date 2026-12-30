@@ -6,19 +6,30 @@ import androidx.room.RenameColumn
 import androidx.room.RenameTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
-import com.theloop.regassist.feature.form.data.Form20Dao
-import com.theloop.regassist.feature.form.data.Form20Entity
+import com.theloop.regassist.feature.form.data.ApplicationDao
+import com.theloop.regassist.feature.form.data.ApplicationEntity
+import com.theloop.regassist.feature.form.data.DocumentEntity
+import com.theloop.regassist.feature.form.data.StatusChangeEntity
+import com.theloop.regassist.feature.settings.data.DealerProfileDao
+import com.theloop.regassist.feature.settings.data.DealerProfileEntity
 
 @Database(
-    entities = [Form20Entity::class],
-    version = 3,
+    entities = [
+        ApplicationEntity::class,
+        StatusChangeEntity::class,
+        DocumentEntity::class,
+        DealerProfileEntity::class,
+    ],
+    version = 4,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3, spec = AppDatabase.DraftsToForms::class),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
-    abstract fun form20Dao(): Form20Dao
+    abstract fun applicationDao(): ApplicationDao
+
+    abstract fun dealerProfileDao(): DealerProfileDao
 
     /** The table holds every form now, and "completed" became "submitted". */
     @RenameTable(fromTableName = "form20_drafts", toTableName = "forms")

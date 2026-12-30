@@ -7,7 +7,7 @@ import org.junit.Test
 class ScanMatchTest {
 
     private fun chassis(vararg lines: String) = bestScanMatch(Form20Field.ChassisNumber, lines.toList())
-    private fun engine(vararg lines: String) = bestScanMatch(Form20Field.EngineNumber, lines.toList())
+    private fun engine(vararg lines: String) = bestScanMatch(Form20Field.EngineOrMotorNumber, lines.toList())
 
     // Chassis
 
@@ -71,6 +71,6 @@ class ScanMatchTest {
 
     @Test(expected = IllegalStateException::class)
     fun `only chassis and engine numbers can be scanned`() {
-        bestScanMatch(Form20Field.OwnerName, listOf("Ravi"))
+        bestScanMatch(Form20Field.FullName, listOf("Ravi"))
     }
 }

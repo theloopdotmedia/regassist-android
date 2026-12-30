@@ -13,6 +13,8 @@ import com.theloop.regassist.feature.form.ui.FormRoute
 import com.theloop.regassist.feature.form.ui.FormScreen
 import com.theloop.regassist.feature.home.ui.HomeRoute
 import com.theloop.regassist.feature.home.ui.HomeScreen
+import com.theloop.regassist.feature.settings.ui.SettingsRoute
+import com.theloop.regassist.feature.settings.ui.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -35,10 +37,17 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             onOpenForm = { navController.navigate(FormRoute(it)) },
                             onNewForm = { navController.navigate(FormRoute()) },
+                            onOpenSettings = { navController.navigate(SettingsRoute) },
                         )
                     }
                     composable<FormRoute> {
-                        FormScreen(onClose = { navController.popBackStack() })
+                        FormScreen(
+                            onClose = { navController.popBackStack() },
+                            onOpenSettings = { navController.navigate(SettingsRoute) },
+                        )
+                    }
+                    composable<SettingsRoute> {
+                        SettingsScreen(onClose = { navController.popBackStack() })
                     }
                 }
             }

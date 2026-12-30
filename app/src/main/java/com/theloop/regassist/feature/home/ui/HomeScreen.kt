@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -59,9 +60,9 @@ import com.theloop.regassist.core.ui.PrimaryButton
 import com.theloop.regassist.core.ui.StatusChip
 import com.theloop.regassist.core.ui.ThemePreviews
 import com.theloop.regassist.core.ui.theme.Spacing
-import com.theloop.regassist.feature.form.data.SavedForm
+import com.theloop.regassist.feature.form.data.SavedApplication
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.FormStatus
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.VehicleDetails
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     onOpenForm: (Long) -> Unit,
     onNewForm: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -90,6 +92,7 @@ fun HomeScreen(
         onFilterChange = viewModel::onFilterChange,
         onOpenForm = onOpenForm,
         onNewForm = onNewForm,
+        onOpenSettings = onOpenSettings,
         onDelete = { form ->
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             viewModel.onDelete(form)
@@ -113,10 +116,11 @@ private fun HomeContent(
     query: String,
     snackbarHostState: SnackbarHostState,
     onQueryChange: (String) -> Unit,
-    onFilterChange: (FormStatus?) -> Unit,
+    onFilterChange: (ApplicationStatus?) -> Unit,
     onOpenForm: (Long) -> Unit,
     onNewForm: () -> Unit,
-    onDelete: (SavedForm) -> Unit,
+    onOpenSettings: () -> Unit,
+    onDelete: (SavedApplication) -> Unit,
 ) {
     val isFirstLaunch = !state.isLoading && state.total == 0
     Scaffold(
@@ -139,13 +143,21 @@ private fun HomeContent(
                 .padding(padding)
                 .imePadding(),
         ) {
-            Text(
-                text = stringResource(R.string.home_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier
-                    .padding(start = Spacing.md, end = Spacing.md, top = Spacing.lg)
-                    .semantics { heading() },
-            )
+            Row(
+                modifier = Modifier.padding(start = Spacing.md, end = Spacing.xs, top = Spacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.home_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.cd_settings))
+                }
+            }
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -194,7 +206,7 @@ private fun FirstLaunch(onNewForm: () -> Unit) {
 }
 
 @Composable
-private fun StatusFilters(state: HomeUiState, onFilterChange: (FormStatus?) -> Unit) {
+private fun StatusFilters(state: HomeUiState, onFilterChange: (ApplicationStatus?) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -207,7 +219,7 @@ private fun StatusFilters(state: HomeUiState, onFilterChange: (FormStatus?) -> U
             onClick = { onFilterChange(null) },
             label = { Text(stringResource(R.string.filter_with_count, stringResource(R.string.filter_all), state.total)) },
         )
-        FormStatus.entries.forEach { status ->
+        ApplicationStatus.entries.forEach { status ->
             FilterChip(
                 selected = state.filter == status,
                 onClick = { onFilterChange(status) },
@@ -227,9 +239,9 @@ private fun StatusFilters(state: HomeUiState, onFilterChange: (FormStatus?) -> U
 
 @Composable
 private fun FormList(
-    forms: List<SavedForm>,
+    forms: List<SavedApplication>,
     onOpenForm: (Long) -> Unit,
-    onDelete: (SavedForm) -> Unit,
+    onDelete: (SavedApplication) -> Unit,
 ) {
     LazyColumn(
         // Bottom padding keeps the last card clear of the FAB.
@@ -276,8 +288,8 @@ private fun SwipeToDelete(
 }
 
 @Composable
-private fun FormCard(saved: SavedForm, onClick: () -> Unit, onDelete: () -> Unit) {
-    val owner = saved.form.owner.name.trim()
+private fun FormCard(saved: SavedApplication, onClick: () -> Unit, onDelete: () -> Unit) {
+    val owner = saved.form.owner.fullName.trim()
     val vehicle = saved.form.vehicle
     val model = listOf(vehicle.maker, vehicle.model, vehicle.variant).filter { it.isNotBlank() }.joinToString(" ")
     val chassis = chassisTail(vehicle.chassisNumber)
@@ -337,9 +349,9 @@ private fun FormCard(saved: SavedForm, onClick: () -> Unit, onDelete: () -> Unit
 @Composable
 private fun HomeListPreview() {
     val forms = listOf(
-        previewForm(1, "Ravi Kumar", "Honda", "Activa 6G", "DLX", "MA1TA2B3C4D567890", FormStatus.Ready),
-        previewForm(2, "Priya Sharma", "TVS", "Jupiter", "", "", FormStatus.Draft),
-        previewForm(3, "Arjun Mehta", "Royal Enfield", "Classic 350", "Halcyon", "ME3U3S5C1RA123456", FormStatus.Submitted),
+        previewForm(1, "Ravi Kumar", "Honda", "Activa 6G", "DLX", "MA1TA2B3C4D567890", ApplicationStatus.InReview),
+        previewForm(2, "Priya Sharma", "TVS", "Jupiter", "", "", ApplicationStatus.DocumentsPending),
+        previewForm(3, "Arjun Mehta", "Royal Enfield", "Classic 350", "Halcyon", "ME3U3S5C1RA123456", ApplicationStatus.Registered),
     )
     PreviewSurface {
         HomeContent(
@@ -350,7 +362,7 @@ private fun HomeListPreview() {
             ),
             query = "",
             snackbarHostState = remember { SnackbarHostState() },
-            onQueryChange = {}, onFilterChange = {}, onOpenForm = {}, onNewForm = {}, onDelete = {},
+            onQueryChange = {}, onFilterChange = {}, onOpenForm = {}, onNewForm = {}, onOpenSettings = {}, onDelete = {},
         )
     }
 }
@@ -363,7 +375,7 @@ private fun HomeEmptyPreview() {
             state = HomeUiState(isLoading = false),
             query = "",
             snackbarHostState = remember { SnackbarHostState() },
-            onQueryChange = {}, onFilterChange = {}, onOpenForm = {}, onNewForm = {}, onDelete = {},
+            onQueryChange = {}, onFilterChange = {}, onOpenForm = {}, onNewForm = {}, onOpenSettings = {}, onDelete = {},
         )
     }
 }
@@ -375,14 +387,15 @@ private fun previewForm(
     model: String,
     variant: String,
     chassis: String,
-    status: FormStatus,
-) = SavedForm(
+    status: ApplicationStatus,
+) = SavedApplication(
     id = id,
     form = Form20(
-        owner = OwnerDetails(name = owner),
+        owner = OwnerDetails(fullName = owner),
         vehicle = VehicleDetails(maker = maker, model = model, variant = variant, chassisNumber = chassis),
     ),
     step = FormStep.Review,
     status = status,
+    history = emptyList(),
     updatedAt = System.currentTimeMillis(),
 )

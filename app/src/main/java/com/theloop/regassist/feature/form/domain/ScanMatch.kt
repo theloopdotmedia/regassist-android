@@ -6,7 +6,7 @@ package com.theloop.regassist.feature.form.domain
  */
 fun bestScanMatch(field: Form20Field, lines: List<String>): String? = when (field) {
     Form20Field.ChassisNumber -> bestChassis(lines)
-    Form20Field.EngineNumber -> bestEngine(lines)
+    Form20Field.EngineOrMotorNumber -> bestEngine(lines)
     else -> error("$field can't be scanned")
 }
 

@@ -18,73 +18,88 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.theloop.regassist.R
+import com.theloop.regassist.core.ui.AppDropdown
 import com.theloop.regassist.core.ui.LabeledValue
 import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.SectionCard
 import com.theloop.regassist.core.ui.StatusChip
 import com.theloop.regassist.core.ui.theme.Spacing
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.Form20Validator
-import com.theloop.regassist.feature.form.domain.FormStatus
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.applies
+import com.theloop.regassist.feature.settings.domain.DealerProfile
+import com.theloop.regassist.feature.settings.domain.errors
 
 @Composable
 internal fun ReviewStep(
-    draft: Form20,
-    isSubmitted: Boolean,
+    form: Form20,
+    status: ApplicationStatus,
+    dealer: DealerProfile,
     isSharing: Boolean,
     onEdit: (FormStep) -> Unit,
     onFixErrors: () -> Unit,
+    onStatusChange: (ApplicationStatus) -> Unit,
+    onOpenSettings: () -> Unit,
     onSharePdf: () -> Unit,
     onVahanCopy: () -> Unit,
 ) {
-    val errorCount = Form20Validator.validate(draft).size
-    ReviewStatus(errorCount, isSubmitted, onFixErrors)
-    ReviewSection(R.string.section_owner, FormStep.Owner, onEdit) {
-        FormStep.Owner.fields.forEach { ReviewRow(draft, it) }
+    val errorCount = Form20Validator.validate(form).size
+    val dealerReady = dealer.errors().isEmpty()
+    ReviewStatus(status, errorCount, onFixErrors, onStatusChange)
+    ReviewSection(R.string.section_owner, FormStep.Owner, form, onEdit)
+    ReviewSection(R.string.step_address, FormStep.Address, form, onEdit) {
+        if (form.owner.temporarySameAsPermanent) {
+            LabeledValue(
+                label = stringResource(R.string.section_temporary_address),
+                value = stringResource(R.string.label_same_as_permanent),
+            )
+        }
     }
-    ReviewSection(R.string.section_vehicle, FormStep.Vehicle, onEdit) {
-        FormStep.Vehicle.fields.forEach { ReviewRow(draft, it) }
-    }
-    ReviewSection(R.string.section_finance, FormStep.FinanceInsurance, onEdit) {
-        LabeledValue(
-            label = stringResource(R.string.label_hypothecated),
-            value = stringResource(if (draft.finance.isHypothecated) R.string.yes else R.string.no),
-        )
-        if (draft.applies(Form20Field.FinancierName)) ReviewRow(draft, Form20Field.FinancierName)
-    }
-    ReviewSection(R.string.section_insurance, FormStep.FinanceInsurance, onEdit) {
-        ReviewRow(draft, Form20Field.InsurancePolicyNumber)
-        ReviewRow(draft, Form20Field.InsuranceValidity)
+    DealerSection(dealer, dealerReady, onOpenSettings)
+    ReviewSection(R.string.section_vehicle, FormStep.Vehicle, form, onEdit)
+    ReviewSection(R.string.step_finance_insurance, FormStep.FinanceInsurance, form, onEdit) {
+        if (form.insurance.exempted) {
+            LabeledValue(label = stringResource(R.string.label_insurance_exempted), value = stringResource(R.string.yes))
+        }
     }
     // Outputs are only for forms that would pass at the RTO.
+    val outputsEnabled = errorCount == 0 && dealerReady
     SectionCard(title = stringResource(R.string.section_outputs)) {
+        if (!dealerReady) {
+            Text(
+                text = stringResource(R.string.review_dealer_needed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SecondaryButton(
             text = stringResource(R.string.action_share_pdf),
             onClick = onSharePdf,
             modifier = Modifier.fillMaxWidth(),
-            enabled = errorCount == 0,
+            enabled = outputsEnabled,
             loading = isSharing,
         )
         SecondaryButton(
             text = stringResource(R.string.action_vahan_copy),
             onClick = onVahanCopy,
             modifier = Modifier.fillMaxWidth(),
-            enabled = errorCount == 0,
+            enabled = outputsEnabled,
         )
     }
 }
 
-/** Whether the form is ready, already submitted, or still needs fixing. */
+/** The application's stored status, which can be changed here, and whether the form is complete. */
 @Composable
-private fun ReviewStatus(errorCount: Int, isSubmitted: Boolean, onFixErrors: () -> Unit) {
-    val status = when {
-        errorCount > 0 -> FormStatus.Draft
-        isSubmitted -> FormStatus.Submitted
-        else -> FormStatus.Ready
-    }
+private fun ReviewStatus(
+    status: ApplicationStatus,
+    errorCount: Int,
+    onFixErrors: () -> Unit,
+    onStatusChange: (ApplicationStatus) -> Unit,
+) {
+    // Resolved here because AppDropdown's optionLabel isn't composable.
+    val labels = ApplicationStatus.entries.associateWith { stringResource(it.label) }
     // Stacked, so the message keeps the full width at large font sizes.
     Column(
         modifier = Modifier
@@ -94,39 +109,60 @@ private fun ReviewStatus(errorCount: Int, isSubmitted: Boolean, onFixErrors: () 
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusChip(text = stringResource(status.label), tone = status.tone)
+            StatusChip(text = labels.getValue(status), tone = status.tone)
             Spacer(Modifier.weight(1f))
-            if (status == FormStatus.Draft) {
+            if (errorCount > 0) {
                 TextButton(onClick = onFixErrors) { Text(stringResource(R.string.action_fix)) }
             }
         }
         Text(
-            text = when (status) {
-                FormStatus.Draft -> pluralStringResource(R.plurals.review_errors, errorCount, errorCount)
-                FormStatus.Ready -> stringResource(R.string.review_ready)
-                FormStatus.Submitted -> stringResource(R.string.review_submitted)
+            text = when {
+                errorCount > 0 -> pluralStringResource(R.plurals.review_errors, errorCount, errorCount)
+                status.isSubmitted -> stringResource(R.string.review_submitted)
+                else -> stringResource(R.string.review_ready)
             },
             style = MaterialTheme.typography.bodyMedium,
+        )
+        AppDropdown(
+            label = stringResource(R.string.label_application_status),
+            options = ApplicationStatus.entries,
+            selected = status,
+            onSelect = onStatusChange,
+            optionLabel = labels::getValue,
         )
     }
 }
 
+/** Item 10, from Settings rather than the form. */
+@Composable
+private fun DealerSection(dealer: DealerProfile, isReady: Boolean, onOpenSettings: () -> Unit) {
+    SectionCard(title = stringResource(R.string.section_dealer), onEdit = onOpenSettings) {
+        if (isReady) {
+            LabeledValue(label = stringResource(R.string.label_dealer_name), value = dealer.name.trim())
+            LabeledValue(label = stringResource(R.string.label_dealer_address), value = dealer.address.formatted())
+        } else {
+            Text(
+                text = stringResource(R.string.dealer_not_set_up),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** The step's fields that apply, each showing exactly what will be saved, then any [extra] rows. */
 @Composable
 private fun ReviewSection(
     @StringRes title: Int,
     step: FormStep,
+    form: Form20,
     onEdit: (FormStep) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
+    extra: @Composable ColumnScope.() -> Unit = {},
 ) {
-    SectionCard(
-        title = stringResource(title),
-        onEdit = { onEdit(step) },
-        content = content,
-    )
-}
-
-// Shows exactly what will be saved.
-@Composable
-private fun ReviewRow(form: Form20, field: Form20Field) {
-    LabeledValue(label = stringResource(field.label), value = form.displayValue(field))
+    SectionCard(title = stringResource(title), onEdit = { onEdit(step) }) {
+        step.fields.filter { form.applies(it) }.forEach { field ->
+            LabeledValue(label = field.fullLabel(), value = form.displayValue(field))
+        }
+        extra()
+    }
 }

@@ -35,6 +35,14 @@ android {
     buildFeatures {
         compose = true
     }
+    // Robolectric runs the Room migration tests, which read the exported schemas as assets.
+    // Robolectric only sees the app's merged assets, so the schemas go into debug builds, never release.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets {
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
 }
 
 room {
@@ -63,8 +71,11 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 

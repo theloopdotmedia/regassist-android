@@ -1,4 +1,4 @@
-# RegiSure
+# RegAssist
 
 MVP Android app (Kotlin, Jetpack Compose, Material 3) that helps two-wheeler dealers and showroom staff fill Form 20 (vehicle registration) without errors.
 

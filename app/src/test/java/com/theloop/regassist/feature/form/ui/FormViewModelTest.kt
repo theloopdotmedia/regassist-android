@@ -2,18 +2,30 @@ package com.theloop.regassist.feature.form.ui
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
-import com.theloop.regassist.feature.form.data.FakeForm20Dao
-import com.theloop.regassist.feature.form.data.FormRepository
+import com.theloop.regassist.feature.form.data.ApplicationRepository
+import com.theloop.regassist.feature.form.data.FakeApplicationDao
 import com.theloop.regassist.feature.form.data.VehicleCatalog
 import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
 import com.theloop.regassist.feature.form.data.bundledCatalogJson
-import com.theloop.regassist.feature.form.data.formEntity
+import com.theloop.regassist.feature.form.data.insertApplication
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
+import com.theloop.regassist.feature.form.domain.FinanceType
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.OwnerDetails
+import com.theloop.regassist.feature.form.domain.RelationType
+import com.theloop.regassist.feature.form.domain.VehicleClass
+import com.theloop.regassist.feature.form.domain.VehicleStatus
+import com.theloop.regassist.feature.form.domain.validAddress
+import com.theloop.regassist.feature.form.domain.validForm
+import com.theloop.regassist.feature.settings.FakeDealerProfileDao
+import com.theloop.regassist.feature.settings.data.DealerProfileEntity
+import com.theloop.regassist.feature.settings.data.DealerProfileRepository
+import com.theloop.regassist.feature.settings.domain.DealerProfile
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,7 +49,8 @@ import org.junit.Test
 class FormViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
-    private val dao = FakeForm20Dao()
+    private val dao = FakeApplicationDao()
+    private val dealerDao = FakeDealerProfileDao()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -47,12 +60,16 @@ class FormViewModelTest {
 
     private val catalog = VehicleCatalog.parse(bundledCatalogJson())
 
+    // The view model validates against the real clock, so dates are relative to it.
+    private val today = LocalDate.now()
+
     /** Opens the form with [formId], or a new one. */
     private fun TestScope.viewModel(formId: Long? = null) =
         FormViewModel(
             SavedStateHandle(formId?.let { mapOf(FormRoute.FORM_ID to it) } ?: emptyMap()),
-            FormRepository(dao),
+            ApplicationRepository(dao),
             VehicleCatalogRepository(dispatcher) { bundledCatalogJson() },
+            DealerProfileRepository(dealerDao),
             appScope = this,
         ).also { advanceUntilIdle() }
 
@@ -68,47 +85,81 @@ class FormViewModelTest {
     private fun FormViewModel.close() = ViewModelStore().apply { put("form", this@close) }.clear()
 
     private fun FormViewModel.fillOwner() {
-        onTextChange(Form20Field.OwnerName, "Ravi Kumar")
+        onTextChange(Form20Field.FullName, "Ravi Kumar")
+        onRelationTypeChange(RelationType.SonOf)
+        onTextChange(Form20Field.RelationName, "Mohan Kumar")
+        onTextChange(Form20Field.Age, "34")
         onTextChange(Form20Field.Mobile, "9876543210")
-        onTextChange(Form20Field.PinCode, "411001")
+        onTextChange(Form20Field.PlaceOfBirth, "Pune")
+    }
+
+    private fun FormViewModel.fillAddress() {
+        onTextChange(Form20Field.PermanentLine1, validAddress.line1)
+        onTextChange(Form20Field.PermanentCity, validAddress.city)
+        onTextChange(Form20Field.PermanentDistrict, validAddress.district)
+        onTextChange(Form20Field.PermanentState, validAddress.state)
+        onTextChange(Form20Field.PermanentPinCode, validAddress.pinCode)
+        onTextChange(Form20Field.DurationOfStay, "5 years")
+    }
+
+    private fun FormViewModel.fillVehicle() {
+        pickVehicle("Honda", "Activa 6G", "Standard")
+        onTextChange(Form20Field.ChassisNumber, "MA1TA2B3C4D567890")
+        onTextChange(Form20Field.EngineOrMotorNumber, "JF50E1234567")
+        onTextChange(Form20Field.MonthYearOfManufacture, "01/2026")
+        onTextChange(Form20Field.Colour, "Pearl White")
+        onTextChange(Form20Field.InvoiceNumber, "INV-1")
+        onDateChange(Form20Field.InvoiceDate, today)
+    }
+
+    private fun FormViewModel.fillInsurance() {
+        onTextChange(Form20Field.InsuranceNumber, "POL1234")
+        onDateChange(Form20Field.InsuranceDate, today)
+        onTextChange(Form20Field.InsuranceCompany, "New India Assurance")
+        onDateChange(Form20Field.InsuranceValidFrom, today)
+        onDateChange(Form20Field.InsuranceValidTo, today.plusYears(5))
     }
 
     private fun FormViewModel.fillAll() {
         fillOwner()
-        pickVehicle("Honda", "Activa 6G", "Standard")
-        onTextChange(Form20Field.ChassisNumber, "MA1TA2B3C4D567890")
-        onTextChange(Form20Field.EngineNumber, "JF50E1234567")
-        onTextChange(Form20Field.InsurancePolicyNumber, "POL1234")
-        onValidityChange(LocalDate.of(2027, 12, 31))
+        fillAddress()
+        fillVehicle()
+        fillInsurance()
     }
 
     // Loading
 
     @Test
     fun `a new form starts blank on the first step`() = runTest(dispatcher) {
-        dao.insert(formEntity(ownerName = "Someone else"))
+        dao.insertApplication(Form20(owner = OwnerDetails(fullName = "Someone else")))
         val vm = viewModel()
         assertFalse(vm.state.isLoading)
         assertEquals(Form20(), vm.state.form)
         assertEquals(FormStep.Owner, vm.state.step)
-        assertEquals(Form20Field.OwnerName, vm.state.focusField)
+        assertEquals(ApplicationStatus.DocumentsPending, vm.state.status)
+        assertEquals(Form20Field.FullName, vm.state.focusField)
     }
 
     @Test
-    fun `opens the requested form where it was left`() = runTest(dispatcher) {
-        dao.insert(formEntity(ownerName = "Other"))
-        val id = dao.insert(formEntity(ownerName = "Ravi", step = FormStep.Vehicle.name))
+    fun `opens the requested application where it was left, with its status`() = runTest(dispatcher) {
+        dao.insertApplication(Form20(owner = OwnerDetails(fullName = "Other")))
+        val id = dao.insertApplication(
+            Form20(owner = OwnerDetails(fullName = "Ravi")),
+            step = FormStep.Vehicle,
+            status = ApplicationStatus.InReview,
+        )
 
         val vm = viewModel(id)
 
-        assertEquals("Ravi", vm.state.form.owner.name)
+        assertEquals("Ravi", vm.state.form.owner.fullName)
         assertEquals(FormStep.Vehicle, vm.state.step)
+        assertEquals(ApplicationStatus.InReview, vm.state.status)
         assertNull(vm.state.focusField)
     }
 
     @Test
     fun `opening a form without editing it does not rewrite it`() = runTest(dispatcher) {
-        val id = dao.insert(formEntity(ownerName = "Ravi", updatedAt = 1))
+        val id = dao.insertApplication(Form20(owner = OwnerDetails(fullName = "Ravi")), updatedAt = 1)
 
         viewModel(id).close()
         advanceUntilIdle()
@@ -116,45 +167,74 @@ class FormViewModelTest {
         assertEquals(1, dao.rows.single().updatedAt)
     }
 
+    @Test
+    fun `follows the dealer profile from settings`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertEquals(DealerProfile(), vm.state.dealer)
+
+        dealerDao.save(DealerProfileEntity(name = "Sai Motors", address = validAddress))
+        advanceUntilIdle()
+
+        assertEquals(DealerProfile("Sai Motors", validAddress), vm.state.dealer)
+    }
+
     // Next
 
     @Test
     fun `next on an invalid step shows its errors, focuses the first and stays`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.OwnerName, "Ravi Kumar")
+        vm.onTextChange(Form20Field.FullName, "Ravi Kumar")
 
         assertFalse(vm.onNext())
 
         assertEquals(FormStep.Owner, vm.state.step)
         assertEquals(
-            mapOf(Form20Field.Mobile to FieldError.Required, Form20Field.PinCode to FieldError.Required),
-            vm.state.errors,
+            setOf(
+                Form20Field.RelationType,
+                Form20Field.RelationName,
+                Form20Field.Age,
+                Form20Field.Mobile,
+                Form20Field.PlaceOfBirth,
+            ),
+            vm.state.errors.keys,
         )
-        assertEquals(Form20Field.Mobile, vm.state.focusField)
+        assertEquals(Form20Field.RelationType, vm.state.focusField)
     }
 
     @Test
-    fun `next on a valid step advances and focuses the next step's first field`() = runTest(dispatcher) {
+    fun `next on a valid step advances and focuses the next step's first text field`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillOwner()
 
         assertTrue(vm.onNext())
 
-        assertEquals(FormStep.Vehicle, vm.state.step)
+        assertEquals(FormStep.Address, vm.state.step)
         assertTrue(vm.state.errors.isEmpty())
+        assertEquals(Form20Field.PermanentLine1, vm.state.focusField)
+    }
+
+    @Test
+    fun `the vehicle step opens on the maker`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.fillOwner()
+        vm.fillAddress()
+        vm.onEditStep(FormStep.Address)
+
+        vm.onNext()
+
         assertEquals(Form20Field.Maker, vm.state.focusField)
     }
 
     @Test
-    fun `finance step focuses the financier only when hypothecated`() = runTest(dispatcher) {
+    fun `finance step focuses the financier only when financed`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         vm.onEditStep(FormStep.Vehicle)
 
         vm.onNext()
-        assertEquals(Form20Field.InsurancePolicyNumber, vm.state.focusField)
+        assertEquals(Form20Field.InsuranceNumber, vm.state.focusField)
 
-        vm.onHypothecatedChange(true)
+        vm.onFinanceTypeChange(FinanceType.Hypothecation)
         vm.onEditStep(FormStep.Vehicle)
         vm.onNext()
         assertEquals(Form20Field.FinancierName, vm.state.focusField)
@@ -176,7 +256,7 @@ class FormViewModelTest {
     @Test
     fun `leaving an empty field shows no error`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onFieldBlur(Form20Field.OwnerName)
+        vm.onFieldBlur(Form20Field.FullName)
         assertTrue(vm.state.errors.isEmpty())
     }
 
@@ -208,17 +288,118 @@ class FormViewModelTest {
         assertTrue(vm.state.errors.isEmpty())
     }
 
+    // Switches and options that show or hide fields
+
     @Test
-    fun `turning hypothecation off clears the financier error`() = runTest(dispatcher) {
+    fun `ending the finance agreement clears the financier errors`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onHypothecatedChange(true)
+        vm.onFinanceTypeChange(FinanceType.HirePurchaseOrLease)
+        assertEquals(Form20Field.FinancierName, vm.state.focusField)
         vm.onEditStep(FormStep.FinanceInsurance)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.FinancierName])
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.FinancierPinCode])
 
-        vm.onHypothecatedChange(false)
+        vm.onFinanceTypeChange(FinanceType.None)
 
-        assertNull(vm.state.errors[Form20Field.FinancierName])
+        assertTrue(vm.state.errors.keys.none { it.name.startsWith("Financier") })
+    }
+
+    @Test
+    fun `a separate temporary address is focused when turned on and its errors go when turned off`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.onSameAddressChange(false)
+            assertEquals(Form20Field.TemporaryLine1, vm.state.focusField)
+            vm.onTextChange(Form20Field.TemporaryPinCode, "12")
+            vm.onFieldBlur(Form20Field.TemporaryPinCode)
+            assertEquals(FieldError.InvalidFormat, vm.state.errors[Form20Field.TemporaryPinCode])
+
+            vm.onSameAddressChange(true)
+
+            assertTrue(vm.state.errors.isEmpty())
+            assertTrue(vm.state.form.owner.temporarySameAsPermanent)
+        }
+
+    @Test
+    fun `being born outside India asks for the migration date`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onBornOutsideIndiaChange(true)
+        vm.onNext()
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.MigratedOn])
+
+        vm.onBornOutsideIndiaChange(false)
+
+        assertNull(vm.state.errors[Form20Field.MigratedOn])
+    }
+
+    @Test
+    fun `an insurance exemption swaps the insurance details for the order`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onEditStep(FormStep.FinanceInsurance)
+        vm.onNext()
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.InsuranceNumber])
+
+        vm.onInsuranceExemptedChange(true)
+
+        assertEquals(Form20Field.ExemptionOrderReference, vm.state.focusField)
+        assertNull(vm.state.errors[Form20Field.InsuranceNumber])
+    }
+
+    @Test
+    fun `a used vehicle asks for its previous registration`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onVehicleStatusChange(VehicleStatus.ExArmy)
+        assertEquals(Form20Field.PreviousRegistration, vm.state.focusField)
+        assertEquals(VehicleStatus.ExArmy, vm.state.form.vehicle.vehicleStatus)
+    }
+
+    @Test
+    fun `picking a date of birth replaces the age and its error`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onNext()
+        assertEquals(FieldError.Required, vm.state.errors[Form20Field.Age])
+
+        vm.onDateChange(Form20Field.DateOfBirth, today.minusYears(30))
+
+        assertNull(vm.state.errors[Form20Field.Age])
+        assertEquals(today.minusYears(30), vm.state.form.owner.dateOfBirth)
+    }
+
+    // Dates
+
+    @Test
+    fun `each date lands in its own field`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val dates = listOf(
+            Form20Field.DateOfBirth, Form20Field.MigratedOn, Form20Field.InvoiceDate, Form20Field.InsuranceDate,
+            Form20Field.InsuranceValidFrom, Form20Field.InsuranceValidTo, Form20Field.FeeDate,
+        ).mapIndexed { index, field -> field to today.minusDays(index.toLong()) }
+
+        dates.forEach { (field, date) -> vm.onDateChange(field, date) }
+
+        val f = vm.state.form
+        assertEquals(
+            dates.map { it.second },
+            listOf(
+                f.owner.dateOfBirth, f.owner.migratedOn, f.purchase.invoiceDate, f.insurance.date,
+                f.insurance.validFrom, f.insurance.validTo, f.fee.feeDate,
+            ),
+        )
+    }
+
+    @Test
+    fun `a later start date shows up on the shown end date error`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onDateChange(Form20Field.InsuranceValidFrom, today)
+        vm.onDateChange(Form20Field.InsuranceValidTo, today.plusYears(1))
+        vm.onDateChange(Form20Field.InsuranceValidFrom, today.plusYears(2))
+        vm.onFieldBlur(Form20Field.InsuranceValidTo)
+        assertEquals(FieldError.NotAfterStart, vm.state.errors[Form20Field.InsuranceValidTo])
+
+        vm.onDateChange(Form20Field.InsuranceValidFrom, today)
+
+        assertNull(vm.state.errors[Form20Field.InsuranceValidTo])
     }
 
     // Vehicle model selection
@@ -251,28 +432,32 @@ class FormViewModelTest {
 
         val vehicle = vm.state.form.vehicle
         assertEquals("DLX", vehicle.variant)
+        assertEquals(VehicleClass.MotorcycleWithoutGear, vehicle.vehicleClass)
         assertEquals(FuelType.Petrol, vehicle.fuelType)
         assertEquals(BodyType.Scooter, vehicle.bodyType)
+        assertEquals("1", vehicle.cylinders)
+        assertEquals("7.79", vehicle.horsepower)
         assertEquals("109.51", vehicle.cubicCapacity)
+        assertEquals("1260 mm", vehicle.makersClassificationOrWheelbase)
         assertEquals("2", vehicle.seatingCapacity)
         assertEquals("106", vehicle.unladenWeight)
     }
 
     @Test
-    fun `an electric variant leaves cubic capacity empty`() = runTest(dispatcher) {
+    fun `an electric variant leaves cubic capacity and cylinders empty`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.pickVehicle("Ather", "450X", "2.9 kWh")
         assertEquals("", vm.state.form.vehicle.cubicCapacity)
+        assertEquals("", vm.state.form.vehicle.cylinders)
         assertEquals(FuelType.Electric, vm.state.form.vehicle.fuelType)
     }
 
     @Test
-    fun `changing the maker clears model, variant and specs but keeps chassis and engine`() =
+    fun `changing the maker clears model, variant and specs but keeps what the model doesn't decide`() =
         runTest(dispatcher) {
             val vm = viewModel()
-            vm.pickVehicle("Honda", "Activa 6G", "DLX")
-            vm.onTextChange(Form20Field.ChassisNumber, "MA1TA2B3C4D567890")
-            vm.onTextChange(Form20Field.EngineNumber, "JF50E1234567")
+            vm.fillVehicle()
+            vm.onVehicleStatusChange(VehicleStatus.Imported)
 
             vm.onMakerSelect("TVS")
 
@@ -280,10 +465,15 @@ class FormViewModelTest {
             assertEquals("TVS", vehicle.maker)
             assertEquals("", vehicle.model)
             assertEquals("", vehicle.variant)
+            assertNull(vehicle.vehicleClass)
             assertNull(vehicle.fuelType)
+            assertEquals("", vehicle.horsepower)
             assertEquals("", vehicle.unladenWeight)
             assertEquals("MA1TA2B3C4D567890", vehicle.chassisNumber)
-            assertEquals("JF50E1234567", vehicle.engineNumber)
+            assertEquals("JF50E1234567", vehicle.engineOrMotorNumber)
+            assertEquals("01/2026", vehicle.monthYearOfManufacture)
+            assertEquals("Pearl White", vehicle.colour)
+            assertEquals(VehicleStatus.Imported, vehicle.vehicleStatus)
         }
 
     @Test
@@ -306,23 +496,24 @@ class FormViewModelTest {
 
         vm.pickVehicle("Honda", "Activa 6G", "DLX")
 
-        assertTrue(vm.state.errors.keys.none { it != Form20Field.ChassisNumber && it != Form20Field.EngineNumber })
+        val vehicleChoice = setOf(Form20Field.Maker, Form20Field.Model, Form20Field.Variant, Form20Field.Horsepower)
+        assertTrue(vm.state.errors.keys.none { it in vehicleChoice })
     }
 
     // Spec override
 
     @Test
-    fun `editing specs focuses cubic capacity, or seating for electric vehicles`() = runTest(dispatcher) {
+    fun `editing specs focuses cylinders, or horsepower for electric vehicles`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.pickVehicle("Honda", "Activa 6G", "DLX")
 
         vm.onEditSpecs()
         assertTrue(vm.state.isEditingSpecs)
-        assertEquals(Form20Field.CubicCapacity, vm.state.focusField)
+        assertEquals(Form20Field.Cylinders, vm.state.focusField)
 
         vm.pickVehicle("Ather", "450X", "2.9 kWh")
         vm.onEditSpecs()
-        assertEquals(Form20Field.SeatingCapacity, vm.state.focusField)
+        assertEquals(Form20Field.Horsepower, vm.state.focusField)
     }
 
     @Test
@@ -332,6 +523,7 @@ class FormViewModelTest {
         vm.onEditSpecs()
         vm.onTextChange(Form20Field.UnladenWeight, "108")
         vm.onBodyTypeChange(BodyType.Motorcycle)
+        vm.onVehicleClassChange(VehicleClass.MotorcycleWithGear)
         assertEquals("108", vm.state.form.vehicle.unladenWeight)
         assertEquals(BodyType.Motorcycle, vm.state.form.vehicle.bodyType)
 
@@ -339,22 +531,15 @@ class FormViewModelTest {
 
         assertEquals("106", vm.state.form.vehicle.unladenWeight)
         assertEquals(BodyType.Scooter, vm.state.form.vehicle.bodyType)
+        assertEquals(VehicleClass.MotorcycleWithoutGear, vm.state.form.vehicle.vehicleClass)
         assertFalse(vm.state.isEditingSpecs)
     }
 
     @Test
     fun `an invalid spec on next opens the specs for editing`() = runTest(dispatcher) {
-        val id = dao.insert(
-            formEntity(ownerName = "Ravi", step = FormStep.Vehicle.name).copy(
-                maker = "Honda",
-                model = "Activa 6G",
-                variant = "DLX",
-                fuelType = FuelType.Petrol.name,
-                bodyType = BodyType.Scooter.name,
-                cubicCapacity = "109.51",
-                seatingCapacity = "0",
-                unladenWeight = "106",
-            ),
+        val id = dao.insertApplication(
+            validForm.copy(vehicle = validForm.vehicle.copy(seatingCapacity = "0")),
+            step = FormStep.Vehicle,
         )
         val vm = viewModel(id)
         assertFalse(vm.state.isEditingSpecs)
@@ -366,11 +551,12 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `switching to electric clears the cubic capacity error`() = runTest(dispatcher) {
+    fun `switching to electric clears the cubic capacity and cylinder errors`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.pickVehicle("Honda", "Activa 6G", "DLX")
         vm.onEditSpecs()
         vm.onTextChange(Form20Field.CubicCapacity, "")
+        vm.onTextChange(Form20Field.Cylinders, "")
         vm.onEditStep(FormStep.Vehicle)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.CubicCapacity])
@@ -378,22 +564,7 @@ class FormViewModelTest {
         vm.onFuelTypeChange(FuelType.Electric)
 
         assertNull(vm.state.errors[Form20Field.CubicCapacity])
-    }
-
-    @Test
-    fun `cubic capacity keeps digits and one decimal point`() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onTextChange(Form20Field.CubicCapacity, "1a09.5.1")
-        assertEquals("109.51", vm.state.form.vehicle.cubicCapacity)
-    }
-
-    @Test
-    fun `seating capacity and weight keep only digits`() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onTextChange(Form20Field.SeatingCapacity, "2 seats")
-        vm.onTextChange(Form20Field.UnladenWeight, "106 kg")
-        assertEquals("2", vm.state.form.vehicle.seatingCapacity)
-        assertEquals("106", vm.state.form.vehicle.unladenWeight)
+        assertNull(vm.state.errors[Form20Field.Cylinders])
     }
 
     @Test
@@ -410,6 +581,30 @@ class FormViewModelTest {
     // Input filtering
 
     @Test
+    fun `decimal fields keep digits and one decimal point`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.CubicCapacity, "1a09.5.1")
+        vm.onTextChange(Form20Field.Horsepower, "7.7.9 bhp")
+        vm.onTextChange(Form20Field.FeePaid, "1,500.50")
+        assertEquals("109.51", vm.state.form.vehicle.cubicCapacity)
+        assertEquals("7.79", vm.state.form.vehicle.horsepower)
+        assertEquals("1500.50", vm.state.form.fee.feePaid)
+    }
+
+    @Test
+    fun `counts keep only digits`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.SeatingCapacity, "2 seats")
+        vm.onTextChange(Form20Field.UnladenWeight, "106 kg")
+        vm.onTextChange(Form20Field.Cylinders, "1 cyl")
+        vm.onTextChange(Form20Field.Age, "34 years")
+        assertEquals("2", vm.state.form.vehicle.seatingCapacity)
+        assertEquals("106", vm.state.form.vehicle.unladenWeight)
+        assertEquals("1", vm.state.form.vehicle.cylinders)
+        assertEquals("34", vm.state.form.owner.age)
+    }
+
+    @Test
     fun `mobile keeps only digits, up to 10`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onTextChange(Form20Field.Mobile, "+91 98765-432109")
@@ -417,10 +612,37 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `pin code keeps only digits, up to 6`() = runTest(dispatcher) {
+    fun `every pin code keeps only digits, up to 6`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.PinCode, "411 0012")
-        assertEquals("411001", vm.state.form.owner.pinCode)
+        vm.onTextChange(Form20Field.PermanentPinCode, "411 0012")
+        vm.onTextChange(Form20Field.FinancierPinCode, "PIN 411004")
+        assertEquals("411001", vm.state.form.owner.permanentAddress.pinCode)
+        assertEquals("411004", vm.state.form.finance.financierAddress.pinCode)
+    }
+
+    @Test
+    fun `address parts land in their own address`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.PermanentCity, "Pune")
+        vm.onTextChange(Form20Field.TemporaryCity, "Mumbai")
+        vm.onTextChange(Form20Field.FinancierCity, "Nashik")
+        assertEquals("Pune", vm.state.form.owner.permanentAddress.city)
+        assertEquals("Mumbai", vm.state.form.owner.temporaryAddress.city)
+        assertEquals("Nashik", vm.state.form.finance.financierAddress.city)
+    }
+
+    @Test
+    fun `pan keeps letters and digits, up to 10`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.Pan, "abcde-1234-fg")
+        assertEquals("abcde1234f", vm.state.form.owner.pan)
+    }
+
+    @Test
+    fun `month and year keep digits and a slash, up to 7`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onTextChange(Form20Field.MonthYearOfManufacture, "Nov 11/20261")
+        assertEquals("11/2026", vm.state.form.vehicle.monthYearOfManufacture)
     }
 
     @Test
@@ -431,19 +653,20 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `lowercase chassis and engine are accepted and saved uppercased on submit`() = runTest(dispatcher) {
+    fun `lowercase codes are accepted and saved uppercased on submit`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
         vm.onTextChange(Form20Field.ChassisNumber, "ma1ta2b3c4d567890")
-        vm.onTextChange(Form20Field.EngineNumber, "jf50e1234567")
+        vm.onTextChange(Form20Field.EngineOrMotorNumber, "jf50e1234567")
+        vm.onTextChange(Form20Field.Pan, "abcde1234f")
         vm.onEditStep(FormStep.Review)
 
         vm.onSubmit()
         advanceUntilIdle()
 
-        val row = dao.rows.single()
-        assertEquals("MA1TA2B3C4D567890", row.chassisNumber)
-        assertEquals("JF50E1234567", row.engineNumber)
+        assertEquals("MA1TA2B3C4D567890", dao.form.vehicle.chassisNumber)
+        assertEquals("JF50E1234567", dao.form.vehicle.engineOrMotorNumber)
+        assertEquals("ABCDE1234F", dao.form.owner.pan)
     }
 
     // Scanning
@@ -451,8 +674,8 @@ class FormViewModelTest {
     @Test
     fun `scanning opens the camera for that field`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onScan(Form20Field.EngineNumber)
-        assertEquals(Form20Field.EngineNumber, vm.state.scanField)
+        vm.onScan(Form20Field.EngineOrMotorNumber)
+        assertEquals(Form20Field.EngineOrMotorNumber, vm.state.scanField)
     }
 
     @Test
@@ -470,7 +693,6 @@ class FormViewModelTest {
     @Test
     fun `a valid scan clears the field's earlier error`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onFieldBlur(Form20Field.ChassisNumber)
         vm.onTextChange(Form20Field.ChassisNumber, "MA1")
         vm.onFieldBlur(Form20Field.ChassisNumber)
         vm.onScan(Form20Field.ChassisNumber)
@@ -483,12 +705,12 @@ class FormViewModelTest {
     @Test
     fun `dismissing the scanner leaves the field unchanged`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.EngineNumber, "JF50E")
-        vm.onScan(Form20Field.EngineNumber)
+        vm.onTextChange(Form20Field.EngineOrMotorNumber, "JF50E")
+        vm.onScan(Form20Field.EngineOrMotorNumber)
 
         vm.onScanDismiss()
 
-        assertEquals("JF50E", vm.state.form.vehicle.engineNumber)
+        assertEquals("JF50E", vm.state.form.vehicle.engineOrMotorNumber)
         assertNull(vm.state.scanField)
     }
 
@@ -497,7 +719,7 @@ class FormViewModelTest {
     @Test
     fun `saves the draft only after typing pauses`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.OwnerName, "Ravi")
+        vm.onTextChange(Form20Field.FullName, "Ravi")
 
         advanceTimeBy(FormViewModel.AUTO_SAVE_DEBOUNCE_MS - 1)
         runCurrent()
@@ -505,28 +727,28 @@ class FormViewModelTest {
 
         advanceTimeBy(2)
         runCurrent()
-        assertEquals("Ravi", dao.rows.single().ownerName)
+        assertEquals("Ravi", dao.form.owner.fullName)
+        assertEquals(ApplicationStatus.DocumentsPending.name, dao.rows.single().status)
     }
 
     @Test
     fun `later edits update the same draft`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.OwnerName, "Ravi")
+        vm.onTextChange(Form20Field.FullName, "Ravi")
         advanceUntilIdle()
         vm.fillOwner()
         vm.onNext()
         advanceUntilIdle()
 
-        val row = dao.rows.single()
-        assertEquals("Ravi Kumar", row.ownerName)
-        assertEquals(FormStep.Vehicle.name, row.step)
+        assertEquals("Ravi Kumar", dao.form.owner.fullName)
+        assertEquals(FormStep.Address.name, dao.rows.single().step)
     }
 
     @Test
     fun `a blank form is never saved`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onHypothecatedChange(true)
-        vm.onHypothecatedChange(false)
+        vm.onFinanceTypeChange(FinanceType.Hypothecation)
+        vm.onFinanceTypeChange(FinanceType.None)
         advanceUntilIdle()
         vm.close()
         advanceUntilIdle()
@@ -536,41 +758,41 @@ class FormViewModelTest {
     @Test
     fun `leaving before the debounce still saves the last edit`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onTextChange(Form20Field.OwnerName, "Ravi")
+        vm.onTextChange(Form20Field.FullName, "Ravi")
 
         vm.close() // The screen closes before the debounced save fires.
         advanceUntilIdle()
 
-        assertEquals("Ravi", dao.rows.single().ownerName)
+        assertEquals("Ravi", dao.form.owner.fullName)
     }
 
-    // Submit
+    // Submit and status
 
     @Test
     fun `submit with an invalid form jumps to the first step with an error`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
-        vm.onTextChange(Form20Field.EngineNumber, "")
+        vm.onTextChange(Form20Field.EngineOrMotorNumber, "")
         vm.onEditStep(FormStep.Review)
 
         assertFalse(vm.onSubmit())
 
         assertEquals(FormStep.Vehicle, vm.state.step)
-        assertEquals(Form20Field.EngineNumber, vm.state.focusField)
+        assertEquals(Form20Field.EngineOrMotorNumber, vm.state.focusField)
     }
 
     @Test
     fun `fix errors on review jumps to the first invalid field`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
-        vm.onTextChange(Form20Field.Mobile, "123")
+        vm.onTextChange(Form20Field.PermanentPinCode, "123")
         vm.onEditStep(FormStep.Review)
 
         vm.onFixErrors()
 
-        assertEquals(FormStep.Owner, vm.state.step)
-        assertEquals(Form20Field.Mobile, vm.state.focusField)
-        assertEquals(FieldError.InvalidFormat, vm.state.errors[Form20Field.Mobile])
+        assertEquals(FormStep.Address, vm.state.step)
+        assertEquals(Form20Field.PermanentPinCode, vm.state.focusField)
+        assertEquals(FieldError.InvalidFormat, vm.state.errors[Form20Field.PermanentPinCode])
     }
 
     @Test
@@ -586,26 +808,30 @@ class FormViewModelTest {
     }
 
     @Test
-    fun `a reopened submitted form says so`() = runTest(dispatcher) {
-        val id = dao.insert(formEntity(ownerName = "Ravi", step = FormStep.Review.name, submitted = true))
+    fun `a reopened submitted application says so`() = runTest(dispatcher) {
+        val id = dao.insertApplication(validForm, step = FormStep.Review, status = ApplicationStatus.Registered)
         assertTrue(viewModel(id).state.isSubmitted)
         assertFalse(viewModel().state.isSubmitted)
     }
 
     @Test
-    fun `submit saves the form normalized and submitted, then closes`() = runTest(dispatcher) {
+    fun `submit saves the form normalized and submitted to the RTO, then closes`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
-        vm.onTextChange(Form20Field.OwnerName, "  Ravi Kumar ")
+        vm.onTextChange(Form20Field.FullName, "  Ravi Kumar ")
         vm.onEditStep(FormStep.Review)
 
         assertTrue(vm.onSubmit())
         advanceUntilIdle()
 
         val row = dao.rows.single()
-        assertTrue(row.submitted)
-        assertEquals("Ravi Kumar", row.ownerName)
+        assertEquals(ApplicationStatus.SubmittedToRto.name, row.status)
+        assertEquals("Ravi Kumar", dao.form.owner.fullName)
         assertEquals(FormStep.Review.name, row.step)
+        assertEquals(
+            listOf(ApplicationStatus.DocumentsPending.name, ApplicationStatus.SubmittedToRto.name),
+            dao.history.map { it.status },
+        )
         assertTrue(vm.state.isSubmitted)
         assertTrue(vm.state.isClosed)
     }
@@ -621,7 +847,7 @@ class FormViewModelTest {
         viewModel(id).onSubmit()
         advanceUntilIdle()
 
-        assertTrue(dao.rows.single().submitted)
+        assertEquals(ApplicationStatus.SubmittedToRto.name, dao.rows.single().status)
     }
 
     @Test
@@ -629,12 +855,37 @@ class FormViewModelTest {
         val vm = viewModel()
         vm.fillAll()
         advanceUntilIdle()
-        vm.onTextChange(Form20Field.EngineNumber, "JF50E7654321")
+        vm.onTextChange(Form20Field.EngineOrMotorNumber, "JF50E7654321")
 
         vm.onSubmit() // Before the debounced save fires.
         advanceUntilIdle()
 
         assertEquals(1, dao.rows.size)
-        assertTrue(dao.rows.single().submitted)
+        assertEquals("JF50E7654321", dao.form.vehicle.engineOrMotorNumber)
+    }
+
+    @Test
+    fun `changing the status saves even a blank new form and records the change`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        vm.onStatusChange(ApplicationStatus.InReview)
+        advanceUntilIdle()
+
+        assertEquals(ApplicationStatus.InReview, vm.state.status)
+        assertEquals(ApplicationStatus.InReview.name, dao.rows.single().status)
+        assertEquals(2, dao.history.size)
+    }
+
+    @Test
+    fun `generating the form moves the application on, but never back`() = runTest(dispatcher) {
+        val early = viewModel(dao.insertApplication(validForm, status = ApplicationStatus.InReview))
+        early.onFormGenerated()
+        advanceUntilIdle()
+        assertEquals(ApplicationStatus.FormGenerated, early.state.status)
+
+        val submitted = viewModel(dao.insertApplication(validForm, status = ApplicationStatus.SubmittedToRto))
+        submitted.onFormGenerated()
+        advanceUntilIdle()
+        assertEquals(ApplicationStatus.SubmittedToRto, submitted.state.status)
     }
 }

@@ -67,11 +67,15 @@ internal fun VahanCopyScreen(form: Form20, onClose: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.vahan_copied)
-    val labels = rows.associate { (field, _) -> field to stringResource(field.label) }
+    val labels = rows.associate { (field, _) -> field to field.fullLabel() }
+    // The official item number, for matching rows against the paper form.
+    val captions = rows.associate { (field, _) ->
+        field to (field.item?.let { stringResource(R.string.item_label, it, labels.getValue(field)) } ?: labels.getValue(field))
+    }
 
     VahanCopyContent(
         rows = rows,
-        labels = labels,
+        captions = captions,
         copied = copied,
         snackbarHostState = snackbarHostState,
         onClose = onClose,
@@ -91,7 +95,7 @@ internal fun VahanCopyScreen(form: Form20, onClose: () -> Unit) {
 @Composable
 private fun VahanCopyContent(
     rows: List<Pair<Form20Field, String>>,
-    labels: Map<Form20Field, String>,
+    captions: Map<Form20Field, String>,
     copied: Set<Form20Field>,
     snackbarHostState: SnackbarHostState,
     onClose: () -> Unit,
@@ -125,7 +129,7 @@ private fun VahanCopyContent(
             itemsIndexed(rows, key = { _, (field, _) -> field }) { index, (field, value) ->
                 CopyRow(
                     number = index + 1,
-                    label = labels.getValue(field),
+                    label = captions.getValue(field),
                     value = value,
                     isCopied = field in copied,
                     onClick = { onCopy(field, value) },
@@ -176,17 +180,17 @@ private fun CopyRow(number: Int, label: String, value: String, isCopied: Boolean
 private fun VahanCopyPreview() {
     val rows = listOf(
         Form20Field.ChassisNumber to "MA1TA2B3C4D567890",
-        Form20Field.EngineNumber to "JF50E1234567",
-        Form20Field.OwnerName to "Ravi Kumar",
+        Form20Field.EngineOrMotorNumber to "JF50E1234567",
+        Form20Field.FullName to "Ravi Kumar",
     )
     PreviewSurface {
         Box(Modifier.fillMaxSize()) {
             VahanCopyContent(
                 rows = rows,
-                labels = mapOf(
-                    Form20Field.ChassisNumber to "Chassis number (VIN)",
-                    Form20Field.EngineNumber to "Engine number",
-                    Form20Field.OwnerName to "Owner name",
+                captions = mapOf(
+                    Form20Field.ChassisNumber to "Item 22 · Chassis number (VIN)",
+                    Form20Field.EngineOrMotorNumber to "Item 23 · Engine or motor number",
+                    Form20Field.FullName to "Item 1 · Full name",
                 ),
                 copied = setOf(Form20Field.ChassisNumber),
                 snackbarHostState = remember { SnackbarHostState() },

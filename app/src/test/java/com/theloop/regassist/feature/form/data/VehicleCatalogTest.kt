@@ -2,6 +2,7 @@ package com.theloop.regassist.feature.form.data
 
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.VehicleClass
 import java.io.File
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -38,13 +39,45 @@ class VehicleCatalogTest {
     }
 
     @Test
-    fun `petrol variants have a cubic capacity and electric ones don't`() {
+    fun `petrol variants have a cubic capacity and cylinders and electric ones don't`() {
         variants.forEach {
             when (it.fuelType) {
-                FuelType.Petrol -> assertTrue(it.name, (it.cubicCapacityCc ?: 0.0) > 0)
-                FuelType.Electric -> assertNull(it.name, it.cubicCapacityCc)
+                FuelType.Petrol -> {
+                    assertTrue(it.name, (it.cubicCapacityCc ?: 0.0) > 0)
+                    assertTrue(it.name, (it.cylinders ?: 0) > 0)
+                }
+                FuelType.Electric -> {
+                    assertNull(it.name, it.cubicCapacityCc)
+                    assertNull(it.name, it.cylinders)
+                }
             }
         }
+    }
+
+    @Test
+    fun `horsepower and wheelbase are positive`() {
+        variants.forEach {
+            assertTrue(it.name, it.horsepowerBhp > 0)
+            assertTrue(it.name, it.wheelbaseMm > 0)
+        }
+    }
+
+    @Test
+    fun `vehicle class matches the body type`() {
+        val expected = mapOf(
+            BodyType.Motorcycle to VehicleClass.MotorcycleWithGear,
+            BodyType.Scooter to VehicleClass.MotorcycleWithoutGear,
+            BodyType.Moped to VehicleClass.Moped,
+        )
+        variants.forEach { assertEquals(it.name, expected.getValue(it.bodyType), it.vehicleClass) }
+    }
+
+    @Test
+    fun `specs are written as on forms`() {
+        val activa = catalog.variants("Honda", "Activa 6G").first()
+        assertEquals("7.79", activa.horsepowerText())
+        assertEquals("1260 mm", activa.wheelbaseText())
+        assertEquals("20.2", catalog.variants("Royal Enfield", "Classic 350").first().horsepowerText())
     }
 
     @Test
@@ -91,8 +124,11 @@ class VehicleCatalogTest {
 
     private fun variant(cc: Double?) = VehicleVariant(
         name = "Test",
+        vehicleClass = VehicleClass.MotorcycleWithoutGear,
         fuelType = FuelType.Petrol,
         cubicCapacityCc = cc,
+        horsepowerBhp = 8.0,
+        wheelbaseMm = 1260,
         seatingCapacity = 2,
         unladenWeightKg = 100,
         bodyType = BodyType.Scooter,

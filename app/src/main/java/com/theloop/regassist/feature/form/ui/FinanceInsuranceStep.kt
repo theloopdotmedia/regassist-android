@@ -1,65 +1,76 @@
 package com.theloop.regassist.feature.form.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.AppSwitch
 import com.theloop.regassist.core.ui.SectionCard
-import com.theloop.regassist.feature.form.domain.FinanceDetails
+import com.theloop.regassist.core.ui.theme.Spacing
+import com.theloop.regassist.feature.form.domain.AddressKind
+import com.theloop.regassist.feature.form.domain.FinanceType
+import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
-import com.theloop.regassist.feature.form.domain.InsuranceDetails
-import java.time.LocalDate
+import com.theloop.regassist.feature.form.domain.applies
 
+/** The finance note, then items 37 to 39: insurance, or its exemption, and the fee. */
 @Composable
 internal fun FinanceInsuranceStep(
-    finance: FinanceDetails,
-    insurance: InsuranceDetails,
+    form: Form20,
     context: FormFieldContext,
-    onHypothecatedChange: (Boolean) -> Unit,
-    onValidityChange: (LocalDate) -> Unit,
+    onFinanceTypeChange: (FinanceType) -> Unit,
+    onInsuranceExemptedChange: (Boolean) -> Unit,
 ) {
+    val finance = form.finance
+    val insurance = form.insurance
     SectionCard(title = stringResource(R.string.section_finance)) {
-        AppSwitch(
-            checked = finance.isHypothecated,
-            onCheckedChange = onHypothecatedChange,
-            label = stringResource(R.string.label_hypothecated),
-            description = stringResource(R.string.description_hypothecated),
+        FormDropdown(
+            field = Form20Field.FinanceType,
+            options = FinanceType.entries,
+            selected = finance.type,
+            optionLabel = { it.label },
+            onSelect = onFinanceTypeChange,
+            context = context,
         )
-        AnimatedVisibility(visible = finance.isHypothecated) {
-            FormTextField(
-                field = Form20Field.FinancierName,
-                value = finance.financierName,
-                context = context,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Next,
-                ),
-            )
+        AnimatedVisibility(visible = form.applies(Form20Field.FinancierName)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FormTextField(Form20Field.FinancierName, finance.financierName, context, TextKeyboard)
+                AddressFields(AddressKind.Financier, finance.financierAddress, context)
+            }
         }
     }
     SectionCard(title = stringResource(R.string.section_insurance)) {
-        // Done closes the keyboard; validity is picked from a calendar next.
+        AppSwitch(
+            checked = insurance.exempted,
+            onCheckedChange = onInsuranceExemptedChange,
+            label = stringResource(R.string.label_insurance_exempted),
+            description = stringResource(R.string.description_insurance_exempted),
+        )
+        if (insurance.exempted) {
+            FormTextField(
+                Form20Field.ExemptionOrderReference,
+                insurance.exemptionOrderReference,
+                context,
+                CodeKeyboard,
+            )
+        } else {
+            FormTextField(Form20Field.InsuranceNumber, insurance.certificateOrCoverNoteNumber, context, CodeKeyboard)
+            FormDateField(Form20Field.InsuranceDate, insurance.date, context)
+            FormTextField(Form20Field.InsuranceCompany, insurance.companyName, context, TextKeyboard)
+            FormDateField(Form20Field.InsuranceValidFrom, insurance.validFrom, context)
+            FormDateField(Form20Field.InsuranceValidTo, insurance.validTo, context)
+        }
+    }
+    SectionCard(title = stringResource(R.string.section_fee)) {
         FormTextField(
-            field = Form20Field.InsurancePolicyNumber,
-            value = insurance.policyNumber,
+            field = Form20Field.FeePaid,
+            value = form.fee.feePaid,
             context = context,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
-                imeAction = ImeAction.Done,
-            ),
+            keyboardOptions = DecimalKeyboard,
+            helperText = R.string.helper_fee,
         )
-        FormDateField(
-            field = Form20Field.InsuranceValidity,
-            value = insurance.validUntil,
-            context = context,
-            onValueChange = onValidityChange,
-        )
+        FormDateField(Form20Field.FeeDate, form.fee.feeDate, context)
     }
 }

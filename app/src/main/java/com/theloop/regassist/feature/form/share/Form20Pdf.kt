@@ -9,21 +9,30 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import com.theloop.regassist.R
+import com.theloop.regassist.feature.form.domain.AddressKind
+import com.theloop.regassist.feature.form.domain.AddressPart
+import com.theloop.regassist.feature.form.domain.DEALER_ITEM
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.OutputDateFormat
+import com.theloop.regassist.feature.form.domain.address
+import com.theloop.regassist.feature.form.domain.addressPart
+import com.theloop.regassist.feature.form.domain.applies
 import com.theloop.regassist.feature.form.domain.normalized
 import com.theloop.regassist.feature.form.domain.outputValue
 import com.theloop.regassist.feature.form.ui.label
+import com.theloop.regassist.feature.settings.domain.DealerProfile
+import com.theloop.regassist.feature.settings.domain.trimmed
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Writes [form] as a Form 20 style PDF in the app's cache and returns a shareable URI. */
-suspend fun exportForm20Pdf(context: Context, form: Form20): Uri = withContext(Dispatchers.IO) {
+suspend fun exportForm20Pdf(context: Context, form: Form20, dealer: DealerProfile): Uri = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, PDF_DIR).apply { mkdirs() }
     // Only the latest export is needed; older ones were already shared.
     dir.listFiles()?.forEach { it.delete() }
@@ -31,9 +40,7 @@ suspend fun exportForm20Pdf(context: Context, form: Form20): Uri = withContext(D
     val file = File(dir, "Form20_$name.pdf")
 
     val document = PdfDocument()
-    val page = document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create())
-    Form20Page(context, page.canvas).draw(form)
-    document.finishPage(page)
+    Form20Pages(context, document).draw(form, dealer.trimmed())
     file.outputStream().use(document::writeTo)
     document.close()
 
@@ -61,35 +68,75 @@ private const val PAGE_WIDTH = 595
 private const val PAGE_HEIGHT = 842
 private const val MARGIN = 48f
 private const val VALUE_X = 300f
-private const val ROW_HEIGHT = 22f
+private const val ROW_HEIGHT = 20f
 private const val LINE_HEIGHT = 14f
+private const val SIGNATURE_BLOCK = 110f
 
 /**
- * Draws one A4 page: the Form 20 heading, a numbered row per field grouped like the app's steps,
- * and signature lines. Every field fits on one page, so there's no pagination.
+ * Draws the form on as many A4 pages as it needs: the Form 20 heading, a row per value with its
+ * official item number, the finance note, and signature lines.
  */
-private class Form20Page(private val context: Context, private val canvas: Canvas) {
-    private val text = paint(11f)
-    private val muted = paint(11f, color = Color.DKGRAY)
-    private val bold = paint(11f, bold = true)
+private class Form20Pages(private val context: Context, private val document: PdfDocument) {
+    private val text = paint(10f)
+    private val muted = paint(10f, color = Color.DKGRAY)
+    private val bold = paint(10f, bold = true)
     private val rule = Paint().apply { color = Color.LTGRAY; strokeWidth = 0.75f }
+    private val today = LocalDate.now()
+    private var page: PdfDocument.Page = newPage()
+    private val canvas: Canvas get() = page.canvas
     private var y = MARGIN
+    private var lastItem: String? = null
 
-    fun draw(form: Form20) {
+    fun draw(form: Form20, dealer: DealerProfile) {
         heading()
-        var number = 1
-        for (step in FormStep.entries - FormStep.Review) {
-            section(context.getString(step.pdfTitle))
-            if (step == FormStep.FinanceInsurance) {
-                val hypothecated = form.finance.isHypothecated
-                row(number++, context.getString(R.string.label_hypothecated), context.getString(if (hypothecated) R.string.yes else R.string.no))
+        for (field in Form20Field.entries) {
+            val item = field.item ?: continue
+            when (field) {
+                Form20Field.FullName -> section(R.string.section_owner)
+                Form20Field.VehicleClass -> {
+                    section(R.string.section_purchase)
+                    row(DEALER_ITEM, context.getString(R.string.label_dealer_name), dealer.name)
+                    row(DEALER_ITEM, context.getString(R.string.label_dealer_address), dealer.address.formatted())
+                    section(R.string.section_vehicle)
+                }
+                Form20Field.InsuranceNumber -> section(R.string.pdf_section_insurance_fee)
+                else -> Unit
             }
-            for (field in step.fields) {
-                val value = form.outputValue(field) ?: context.getString(R.string.not_applicable)
-                row(number++, context.getString(field.label), value)
+            val address = field.addressPart()
+            when {
+                // Each address prints on one row, under its first part.
+                address == null -> row(item, context.getString(field.label), value(form, field))
+                address.second == AddressPart.Line1 -> row(item, context.getString(address.first.label), addressValue(form, address.first))
             }
         }
+        section(R.string.pdf_section_finance)
+        row(null, context.getString(Form20Field.FinanceType.label), value(form, Form20Field.FinanceType))
+        if (form.applies(Form20Field.FinancierName)) {
+            row(null, context.getString(Form20Field.FinancierName.label), value(form, Form20Field.FinancierName))
+            row(null, context.getString(AddressKind.Financier.label), addressValue(form, AddressKind.Financier))
+        }
         signatures()
+        document.finishPage(page)
+    }
+
+    private fun value(form: Form20, field: Form20Field): String =
+        form.outputValue(field, today) ?: context.getString(if (form.applies(field)) R.string.not_entered else R.string.not_applicable)
+
+    private fun addressValue(form: Form20, kind: AddressKind): String = when {
+        kind == AddressKind.Temporary && form.owner.temporarySameAsPermanent ->
+            context.getString(R.string.label_same_as_permanent)
+        else -> form.normalized().address(kind).formatted().ifEmpty { context.getString(R.string.not_entered) }
+    }
+
+    private fun newPage(): PdfDocument.Page =
+        document.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, document.pages.size + 1).create())
+
+    /** Moves to a new page unless [height] more points fit on this one. */
+    private fun ensureSpace(height: Float) {
+        if (y + height <= PAGE_HEIGHT - MARGIN) return
+        document.finishPage(page)
+        page = newPage()
+        y = MARGIN + 10f
     }
 
     private fun heading() {
@@ -106,43 +153,53 @@ private class Form20Page(private val context: Context, private val canvas: Canva
         y += 14f
     }
 
-    private fun section(title: String) {
-        y += 12f
-        canvas.drawRect(MARGIN, y - 13f, PAGE_WIDTH - MARGIN, y + 6f, Paint().apply { color = SECTION_BAND })
-        canvas.drawText(title, MARGIN + 6f, y, bold)
+    private fun section(@StringRes title: Int) {
+        // Keep a heading with at least its first row.
+        ensureSpace(ROW_HEIGHT * 3)
+        y += 10f
+        canvas.drawRect(MARGIN, y - 12f, PAGE_WIDTH - MARGIN, y + 5f, Paint().apply { color = SECTION_BAND })
+        canvas.drawText(context.getString(title), MARGIN + 6f, y, bold)
         y += ROW_HEIGHT
     }
 
-    private fun row(number: Int, label: String, value: String) {
-        canvas.drawText("$number.", MARGIN + 6f, y, muted)
-        canvas.drawText(label, MARGIN + 30f, y, muted)
-        // Wrap rather than cut off a long value, such as an owner's full name.
-        var rest = value
-        while (true) {
-            val count = text.breakText(rest, true, PAGE_WIDTH - MARGIN - VALUE_X, null)
-            canvas.drawText(rest, 0, count, VALUE_X, y, text)
-            rest = rest.substring(count).trimStart()
-            if (rest.isEmpty()) break
-            y += LINE_HEIGHT
+    /** A labelled value, numbered with [item] unless the row above had the same number. */
+    private fun row(item: String?, label: String, value: String) {
+        val lines = wrap(value)
+        ensureSpace(ROW_HEIGHT + (lines.size - 1) * LINE_HEIGHT)
+        if (item != null && item != lastItem) canvas.drawText("$item.", MARGIN + 4f, y, muted)
+        lastItem = item
+        canvas.drawText(label, MARGIN + 34f, y, muted)
+        lines.forEachIndexed { index, line ->
+            canvas.drawText(line, VALUE_X, y + index * LINE_HEIGHT, text)
         }
+        y += (lines.size - 1) * LINE_HEIGHT
         canvas.drawLine(MARGIN, y + 7f, PAGE_WIDTH - MARGIN, y + 7f, rule)
         y += ROW_HEIGHT
     }
 
+    // Wrap rather than cut off a long value, such as an address.
+    private fun wrap(value: String): List<String> = buildList {
+        var rest = value
+        while (rest.isNotEmpty()) {
+            val count = text.breakText(rest, true, PAGE_WIDTH - MARGIN - VALUE_X, null)
+            add(rest.substring(0, count))
+            rest = rest.substring(count).trimStart()
+        }
+    }.ifEmpty { listOf("") }
+
     private fun signatures() {
-        val lineY = PAGE_HEIGHT - 130f
+        ensureSpace(SIGNATURE_BLOCK)
+        val lineY = maxOf(y + 40f, PAGE_HEIGHT - MARGIN - SIGNATURE_BLOCK + 40f)
         val half = (PAGE_WIDTH - 2 * MARGIN) / 2
         canvas.drawLine(MARGIN, lineY, MARGIN + half - 30f, lineY, rule.apply { color = Color.BLACK })
         canvas.drawLine(MARGIN + half + 30f, lineY, PAGE_WIDTH - MARGIN, lineY, rule)
         canvas.drawText(context.getString(R.string.pdf_owner_signature), MARGIN, lineY + 16f, muted)
         canvas.drawText(context.getString(R.string.pdf_dealer_signature), MARGIN + half + 30f, lineY + 16f, muted)
-        canvas.drawText("${context.getString(R.string.pdf_date)}: ____________", MARGIN, lineY + 46f, muted)
-
-        val today = LocalDate.now().format(OutputDateFormat)
+        canvas.drawText("${context.getString(R.string.pdf_date)}: ____________", MARGIN, lineY + 40f, muted)
         canvas.drawText(
-            context.getString(R.string.pdf_note, today),
+            context.getString(R.string.pdf_note, today.format(OutputDateFormat)),
             MARGIN,
-            PAGE_HEIGHT - MARGIN,
+            PAGE_HEIGHT - MARGIN + 20f,
             paint(8f, color = Color.GRAY),
         )
     }
@@ -153,13 +210,6 @@ private class Form20Page(private val context: Context, private val canvas: Canva
             this.color = color
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             if (center) textAlign = Paint.Align.CENTER
-        }
-
-    private val FormStep.pdfTitle: Int
-        get() = when (this) {
-            FormStep.Owner -> R.string.section_owner
-            FormStep.Vehicle -> R.string.section_vehicle
-            else -> R.string.pdf_section_finance_insurance
         }
 
     private companion object {

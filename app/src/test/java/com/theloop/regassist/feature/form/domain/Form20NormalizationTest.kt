@@ -5,39 +5,62 @@ import org.junit.Test
 
 class Form20NormalizationTest {
 
+    private fun String.padded() = "  $this "
+
+    private fun Address.padded() = Address(line1.padded(), line2.padded(), city.padded(), district.padded(), state.padded(), pinCode.padded())
+
     @Test
-    fun `trims every text field, including vehicle specs, and uppercases chassis and engine numbers`() {
-        val form = Form20(
-            owner = OwnerDetails(name = "  Ravi Kumar ", mobile = " 9876543210 ", pinCode = " 411001 "),
-            vehicle = VehicleDetails(
-                maker = " Honda ",
-                model = " Activa 6G ",
-                variant = " DLX ",
-                cubicCapacity = " 109.51 ",
-                seatingCapacity = " 2 ",
-                unladenWeight = " 106 ",
-                chassisNumber = " ma1ta2b3c4d567890 ",
-                engineNumber = " jf50e1234567 ",
+    fun `trims every text field and uppercases codes`() {
+        val v = validForm
+        val messy = v.copy(
+            owner = v.owner.copy(
+                fullName = v.owner.fullName.padded(),
+                relationName = v.owner.relationName.padded(),
+                age = v.owner.age.padded(),
+                permanentAddress = v.owner.permanentAddress.padded(),
+                temporaryAddress = validAddress.padded(),
+                durationOfStay = v.owner.durationOfStay.padded(),
+                mobile = v.owner.mobile.padded(),
+                pan = " abcde1234f ",
+                placeOfBirth = v.owner.placeOfBirth.padded(),
+                nomineeName = v.owner.nomineeName.padded(),
+                nomineeRelationship = v.owner.nomineeRelationship.padded(),
             ),
-            finance = FinanceDetails(isHypothecated = true, financierName = " HDFC Bank "),
-            insurance = InsuranceDetails(policyNumber = " pol/2026/1234 "),
+            purchase = v.purchase.copy(invoiceNumber = v.purchase.invoiceNumber.padded()),
+            vehicle = v.vehicle.copy(
+                vehicleType = v.vehicle.vehicleType.padded(),
+                maker = v.vehicle.maker.padded(),
+                model = v.vehicle.model.padded(),
+                variant = v.vehicle.variant.padded(),
+                monthYearOfManufacture = v.vehicle.monthYearOfManufacture.padded(),
+                cylinders = v.vehicle.cylinders.padded(),
+                horsepower = v.vehicle.horsepower.padded(),
+                cubicCapacity = v.vehicle.cubicCapacity.padded(),
+                makersClassificationOrWheelbase = v.vehicle.makersClassificationOrWheelbase.padded(),
+                chassisNumber = " ma1ta2b3c4d567890 ",
+                engineOrMotorNumber = " jf50e1234567 ",
+                seatingCapacity = v.vehicle.seatingCapacity.padded(),
+                unladenWeight = v.vehicle.unladenWeight.padded(),
+                previousRegistration = " mh12ab1234 ",
+                colour = v.vehicle.colour.padded(),
+            ),
+            insurance = v.insurance.copy(
+                certificateOrCoverNoteNumber = v.insurance.certificateOrCoverNoteNumber.padded(),
+                companyName = v.insurance.companyName.padded(),
+                exemptionOrderReference = "GO 12".padded(),
+            ),
+            fee = v.fee.copy(feePaid = v.fee.feePaid.padded()),
+            finance = v.finance.copy(
+                financierName = v.finance.financierName.padded(),
+                financierAddress = v.finance.financierAddress.padded(),
+            ),
         )
 
-        val expected = Form20(
-            owner = OwnerDetails(name = "Ravi Kumar", mobile = "9876543210", pinCode = "411001"),
-            vehicle = VehicleDetails(
-                maker = "Honda",
-                model = "Activa 6G",
-                variant = "DLX",
-                cubicCapacity = "109.51",
-                seatingCapacity = "2",
-                unladenWeight = "106",
-                chassisNumber = "MA1TA2B3C4D567890",
-                engineNumber = "JF50E1234567",
-            ),
-            finance = FinanceDetails(isHypothecated = true, financierName = "HDFC Bank"),
-            insurance = InsuranceDetails(policyNumber = "pol/2026/1234"),
+        val expected = v.copy(
+            owner = v.owner.copy(temporaryAddress = validAddress),
+            vehicle = v.vehicle.copy(previousRegistration = "MH12AB1234"),
+            insurance = v.insurance.copy(exemptionOrderReference = "GO 12"),
         )
-        assertEquals(expected, form.normalized())
+        assertEquals(expected, messy.normalized())
     }
 }

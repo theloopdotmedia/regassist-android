@@ -3,6 +3,7 @@ package com.theloop.regassist.feature.form.data
 import android.content.Context
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.VehicleClass
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.math.BigDecimal
 import javax.inject.Inject
@@ -36,20 +37,33 @@ data class VehicleMaker(val name: String, val models: List<VehicleModel>)
 @Serializable
 data class VehicleModel(val name: String, val variants: List<VehicleVariant>)
 
+/** One variant's specs, as on its Form 22 / homologation certificate. */
 @Serializable
 data class VehicleVariant(
     val name: String,
+    val vehicleClass: VehicleClass,
     val fuelType: FuelType,
     /** Null for electric vehicles. */
     val cubicCapacityCc: Double? = null,
+    /** Null for electric vehicles. */
+    val cylinders: Int? = null,
+    /** For electric vehicles, the motor's power converted to BHP. */
+    val horsepowerBhp: Double,
+    /** Form 20 item 21 accepts the wheelbase when the maker's classification isn't known. */
+    val wheelbaseMm: Int,
     val seatingCapacity: Int,
     val unladenWeightKg: Int,
     val bodyType: BodyType,
 )
 
 /** Cubic capacity as written on forms: 109.51, or 349 rather than 349.0. */
-fun VehicleVariant.cubicCapacityText(): String =
-    cubicCapacityCc?.let { BigDecimal(it.toString()).stripTrailingZeros().toPlainString() }.orEmpty()
+fun VehicleVariant.cubicCapacityText(): String = cubicCapacityCc?.formNumber().orEmpty()
+
+fun VehicleVariant.horsepowerText(): String = horsepowerBhp.formNumber()
+
+fun VehicleVariant.wheelbaseText(): String = "$wheelbaseMm mm"
+
+private fun Double.formNumber(): String = BigDecimal(toString()).stripTrailingZeros().toPlainString()
 
 /** Loads the bundled catalog on first use and keeps it in memory. */
 @Singleton

@@ -2,7 +2,8 @@ package com.theloop.regassist.core.data
 
 import android.content.Context
 import androidx.room.Room
-import com.theloop.regassist.feature.form.data.Form20Dao
+import com.theloop.regassist.feature.form.data.ApplicationDao
+import com.theloop.regassist.feature.settings.data.DealerProfileDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,10 +26,16 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, "regisure.db").build()
+        // The file keeps the app's earlier name, so existing installs keep their data.
+        Room.databaseBuilder(context, AppDatabase::class.java, "regisure.db")
+            .addMigrations(Migration3To4)
+            .build()
 
     @Provides
-    fun form20Dao(db: AppDatabase): Form20Dao = db.form20Dao()
+    fun applicationDao(db: AppDatabase): ApplicationDao = db.applicationDao()
+
+    @Provides
+    fun dealerProfileDao(db: AppDatabase): DealerProfileDao = db.dealerProfileDao()
 
     @Provides
     @Singleton

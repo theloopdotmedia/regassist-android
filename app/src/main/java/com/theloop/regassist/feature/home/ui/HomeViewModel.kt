@@ -6,9 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.theloop.regassist.feature.form.data.FormRepository
-import com.theloop.regassist.feature.form.data.SavedForm
-import com.theloop.regassist.feature.form.domain.FormStatus
+import com.theloop.regassist.feature.form.data.ApplicationRepository
+import com.theloop.regassist.feature.form.data.SavedApplication
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,22 +21,22 @@ import kotlinx.coroutines.launch
 data class HomeUiState(
     val isLoading: Boolean = true,
     /** Forms matching the search and filter, most recently edited first. */
-    val forms: List<SavedForm> = emptyList(),
-    val filter: FormStatus? = null,
+    val forms: List<SavedApplication> = emptyList(),
+    val filter: ApplicationStatus? = null,
     /** How many stored forms have each status, for the filter chips. */
-    val counts: Map<FormStatus, Int> = emptyMap(),
+    val counts: Map<ApplicationStatus, Int> = emptyMap(),
 ) {
     val total: Int get() = counts.values.sum()
 }
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(private val repository: FormRepository) : ViewModel() {
+class HomeViewModel @Inject constructor(private val repository: ApplicationRepository) : ViewModel() {
 
     // Compose state rather than a flow, so the search field never lags behind typing.
     var query by mutableStateOf("")
         private set
 
-    private val filter = MutableStateFlow<FormStatus?>(null)
+    private val filter = MutableStateFlow<ApplicationStatus?>(null)
 
     val uiState: StateFlow<HomeUiState> =
         combine(repository.observeAll(), snapshotFlow { query }, filter) { forms, query, filter ->
@@ -53,15 +53,15 @@ class HomeViewModel @Inject constructor(private val repository: FormRepository) 
     }
 
     /** Selects [status], or shows every form again when it's already selected. */
-    fun onFilterChange(status: FormStatus?) {
+    fun onFilterChange(status: ApplicationStatus?) {
         filter.value = status.takeIf { it != filter.value }
     }
 
-    fun onDelete(form: SavedForm) {
+    fun onDelete(form: SavedApplication) {
         viewModelScope.launch { repository.delete(form.id) }
     }
 
-    fun onUndoDelete(form: SavedForm) {
+    fun onUndoDelete(form: SavedApplication) {
         viewModelScope.launch { repository.restore(form) }
     }
 
@@ -72,10 +72,10 @@ class HomeViewModel @Inject constructor(private val repository: FormRepository) 
 }
 
 /** Matches the owner's name, chassis or mobile, ignoring case and surrounding spaces. */
-internal fun SavedForm.matches(query: String): Boolean {
+internal fun SavedApplication.matches(query: String): Boolean {
     val q = query.trim()
     if (q.isEmpty()) return true
-    return listOf(form.owner.name, form.vehicle.chassisNumber, form.owner.mobile)
+    return listOf(form.owner.fullName, form.vehicle.chassisNumber, form.owner.mobile)
         .any { it.contains(q, ignoreCase = true) }
 }
 

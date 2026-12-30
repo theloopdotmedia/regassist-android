@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "FormScreen"
 
 @Composable
-fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) {
+fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val focus = remember { FormFocus() }
     val focusManager = LocalFocusManager.current
@@ -88,7 +88,21 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
             errors = state.errors,
             focus = focus,
             onTextChange = viewModel::onTextChange,
+            onDateChange = viewModel::onDateChange,
             onBlur = viewModel::onFieldBlur,
+        )
+    }
+    val vehicleActions = remember {
+        VehicleActions(
+            onMakerSelect = viewModel::onMakerSelect,
+            onModelSelect = viewModel::onModelSelect,
+            onVariantSelect = viewModel::onVariantSelect,
+            onEditSpecs = viewModel::onEditSpecs,
+            onVehicleClassChange = viewModel::onVehicleClassChange,
+            onBodyTypeChange = viewModel::onBodyTypeChange,
+            onFuelTypeChange = viewModel::onFuelTypeChange,
+            onVehicleStatusChange = viewModel::onVehicleStatusChange,
+            onScan = viewModel::onScan,
         )
     }
     // A buzz tells the user something needs fixing before they can go on.
@@ -103,7 +117,8 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
         scope.launch {
             isSharing = true
             try {
-                shareForm20Pdf(context, exportForm20Pdf(context, state.form))
+                shareForm20Pdf(context, exportForm20Pdf(context, state.form, state.dealer))
+                viewModel.onFormGenerated()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -194,34 +209,36 @@ fun FormScreen(onClose: () -> Unit, viewModel: FormViewModel = hiltViewModel()) 
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     when (step) {
-                        FormStep.Owner -> OwnerStep(state.form.owner, fieldContext, onNext)
+                        FormStep.Owner -> OwnerStep(
+                            form = state.form,
+                            context = fieldContext,
+                            onRelationTypeChange = viewModel::onRelationTypeChange,
+                            onOwnershipTypeChange = viewModel::onOwnershipTypeChange,
+                            onBornOutsideIndiaChange = viewModel::onBornOutsideIndiaChange,
+                        )
+                        FormStep.Address -> AddressStep(state.form, fieldContext, viewModel::onSameAddressChange)
                         FormStep.Vehicle -> VehicleStep(
                             form = state.form,
                             catalog = state.catalog,
                             isEditingSpecs = state.isEditingSpecs,
                             context = fieldContext,
-                            onMakerSelect = viewModel::onMakerSelect,
-                            onModelSelect = viewModel::onModelSelect,
-                            onVariantSelect = viewModel::onVariantSelect,
-                            onEditSpecs = viewModel::onEditSpecs,
-                            onFuelTypeChange = viewModel::onFuelTypeChange,
-                            onBodyTypeChange = viewModel::onBodyTypeChange,
-                            onScan = viewModel::onScan,
-                            onNext = onNext,
+                            actions = vehicleActions,
                         )
                         FormStep.FinanceInsurance -> FinanceInsuranceStep(
-                            finance = state.form.finance,
-                            insurance = state.form.insurance,
+                            form = state.form,
                             context = fieldContext,
-                            onHypothecatedChange = viewModel::onHypothecatedChange,
-                            onValidityChange = viewModel::onValidityChange,
+                            onFinanceTypeChange = viewModel::onFinanceTypeChange,
+                            onInsuranceExemptedChange = viewModel::onInsuranceExemptedChange,
                         )
                         FormStep.Review -> ReviewStep(
-                            draft = state.form,
-                            isSubmitted = state.isSubmitted,
+                            form = state.form,
+                            status = state.status,
+                            dealer = state.dealer,
                             isSharing = isSharing,
                             onEdit = viewModel::onEditStep,
                             onFixErrors = viewModel::onFixErrors,
+                            onStatusChange = viewModel::onStatusChange,
+                            onOpenSettings = onOpenSettings,
                             onSharePdf = onSharePdf,
                             onVahanCopy = { showVahanCopy = true },
                         )

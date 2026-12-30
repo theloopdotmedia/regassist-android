@@ -1,0 +1,90 @@
+package com.theloop.regassist.feature.form.data
+
+import com.theloop.regassist.feature.form.domain.ApplicationStatus
+import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.FormStep
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+data class StatusChange(val status: ApplicationStatus, val changedAt: Long)
+
+/** A stored application: its [Form20], where the user left off, and its status so far. */
+data class SavedApplication(
+    val id: Long,
+    val form: Form20,
+    val step: FormStep,
+    val status: ApplicationStatus,
+    /** Oldest first. */
+    val history: List<StatusChange>,
+    val updatedAt: Long,
+)
+
+class ApplicationRepository internal constructor(
+    private val dao: ApplicationDao,
+    private val clock: () -> Long,
+) {
+
+    @Inject
+    constructor(dao: ApplicationDao) : this(dao, System::currentTimeMillis)
+
+    /** Every application, most recently changed first. */
+    fun observeAll(): Flow<List<SavedApplication>> = dao.observeAll().map { rows -> rows.map { it.toSaved() } }
+
+    suspend fun get(id: Long): SavedApplication? = dao.get(id)?.toSaved()
+
+    /**
+     * Inserts when [id] is null, otherwise updates the form. Returns the application's id.
+     * A new application waits for its documents.
+     */
+    suspend fun save(id: Long?, form: Form20, step: FormStep): Long {
+        val now = clock()
+        if (id != null) return id.also { dao.updateForm(it, Form20Json.encode(form), step.name, now) }
+        return dao.create(
+            ApplicationEntity(
+                form = Form20Json.encode(form),
+                step = step.name,
+                status = ApplicationStatus.DocumentsPending.name,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    /** Moves the application to [status] and records the change; does nothing if it's already there. */
+    suspend fun setStatus(id: Long, status: ApplicationStatus) {
+        val current = dao.get(id)?.application ?: return
+        if (current.status != status.name) dao.changeStatus(id, status.name, clock())
+    }
+
+    suspend fun delete(id: Long) = dao.delete(id)
+
+    /** Puts a deleted application back exactly as it was, history included, for undo. */
+    suspend fun restore(saved: SavedApplication) {
+        dao.restore(
+            ApplicationWithHistory(
+                application = ApplicationEntity(
+                    id = saved.id,
+                    form = Form20Json.encode(saved.form),
+                    step = saved.step.name,
+                    status = saved.status.name,
+                    updatedAt = saved.updatedAt,
+                ),
+                history = saved.history.map {
+                    StatusChangeEntity(applicationId = saved.id, status = it.status.name, changedAt = it.changedAt)
+                },
+            ),
+        )
+    }
+}
+
+private fun ApplicationWithHistory.toSaved() = SavedApplication(
+    id = application.id,
+    form = Form20Json.decode(application.form),
+    step = FormStep.entries.firstOrNull { it.name == application.step } ?: FormStep.Owner,
+    status = application.status.toStatus(),
+    history = history.sortedBy { it.changedAt }.map { StatusChange(it.status.toStatus(), it.changedAt) },
+    updatedAt = application.updatedAt,
+)
+
+// An unknown name can only come from a removed status; review is the safe place to land.
+private fun String.toStatus() = ApplicationStatus.entries.firstOrNull { it.name == this } ?: ApplicationStatus.InReview

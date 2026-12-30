@@ -7,7 +7,7 @@
 
     <!-- Review outputs -->
     <string name="review_ready">All details are valid. Share the PDF or copy them into Vahan.</string>
-    <string name="review_submitted">Marked as submitted. You can still share the PDF or copy details.</string>
+    <string name="review_submitted">Submitted to the RTO. You can still share the PDF or copy details.</string>
     <plurals name="review_errors">
         <item quantity="one">%d field needs attention before this form is ready</item>
         <item quantity="other">%d fields need attention before this form is ready</item>
@@ -27,11 +27,10 @@
     <string name="pdf_title">Form 20</string>
     <string name="pdf_rule">[See Rule 47]</string>
     <string name="pdf_subtitle">Form of application for registration of a motor vehicle</string>
-    <string name="pdf_section_finance_insurance">Hypothecation &amp; insurance</string>
     <string name="pdf_owner_signature">Signature of the owner</string>
     <string name="pdf_dealer_signature">Signature and stamp of the dealer</string>
     <string name="pdf_date">Date</string>
-    <string name="pdf_note">Prepared with RegiSure on %1$s. Details not captured here, such as address and relation, must be completed on the official Form 20.</string>
+    <string name="pdf_note">Prepared on %1$s. Check every value against the original documents before signing.</string>
 
     <!-- Scanner -->
     <string name="scan_chassis_title">Scan chassis number</string>
@@ -61,9 +60,6 @@
     <string name="cd_clear_search">Clear search</string>
     <string name="filter_all">All</string>
     <string name="filter_with_count">%1$s · %2$d</string>
-    <string name="status_draft">Draft</string>
-    <string name="status_ready">Ready</string>
-    <string name="status_submitted">Submitted</string>
     <string name="action_new_form">New form</string>
     <string name="unnamed_owner">Unnamed owner</string>
     <string name="model_not_selected">Model not selected</string>
@@ -88,7 +84,7 @@
     <string name="step_review">Review</string>
     <string name="action_next">Next</string>
     <string name="action_back">Back</string>
-    <string name="action_submit">Mark as submitted</string>
+    <string name="action_submit">Mark as submitted to RTO</string>
     <string name="action_edit">Edit</string>
 
     <string name="section_owner">Owner details</string>
@@ -99,7 +95,6 @@
     <string name="section_finance">Finance</string>
     <string name="section_insurance">Insurance</string>
 
-    <string name="label_owner_name">Owner name</string>
     <string name="label_mobile">Mobile number</string>
     <string name="label_pin_code">PIN code</string>
     <string name="label_maker">Maker</string>
@@ -108,7 +103,7 @@
     <string name="label_fuel_type">Fuel type</string>
     <string name="label_body_type">Body type</string>
     <string name="label_cubic_capacity">Cubic capacity (cc)</string>
-    <string name="label_seating_capacity">Seating capacity</string>
+    <string name="label_seating_capacity">Seating capacity (incl. driver)</string>
     <string name="label_unladen_weight">Unladen weight (kg)</string>
     <string name="not_applicable">Not applicable</string>
     <string name="fuel_petrol">Petrol</string>
@@ -118,14 +113,9 @@
     <string name="body_moped">Moped</string>
     <string name="label_chassis">Chassis number (VIN)</string>
     <string name="helper_chassis">17 characters, no I, O or Q</string>
-    <string name="label_engine">Engine number</string>
-    <string name="label_hypothecated">Vehicle is hypothecated</string>
-    <string name="description_hypothecated">Bought on a loan from a bank or NBFC</string>
+    <string name="label_engine">Engine or motor number</string>
     <string name="label_financier">Financier name</string>
-    <string name="label_policy_number">Insurance policy number</string>
-    <string name="label_valid_until">Insurance valid until</string>
     <string name="yes">Yes</string>
-    <string name="no">No</string>
     <string name="not_entered">Not entered</string>
 
     <!-- Field errors -->
@@ -136,6 +126,133 @@
     <string name="error_chassis_length">Must be exactly 17 characters</string>
     <string name="error_chassis_characters">Letters and digits only, no I, O or Q</string>
     <string name="error_alphanumeric">Letters and digits only</string>
-    <string name="error_cubic_capacity">Enter a number above 0, up to 2 decimals</string>
     <string name="error_positive_number">Enter a whole number above 0</string>
+    <string name="error_decimal">Enter a number above 0, up to 2 decimals</string>
+    <string name="error_pan">Use the format ABCDE1234F</string>
+    <string name="error_pan_length">PAN has 10 characters</string>
+    <string name="error_age">Enter an age from 1 to 120</string>
+    <string name="error_month_year">Use MM/YYYY, e.g. 03/2026</string>
+    <string name="error_registration">Letters, digits, spaces and hyphens only</string>
+    <string name="error_in_future">Can\'t be in the future</string>
+    <string name="error_not_after_start">Must be after the start date</string>
+
+    <!-- Form 20 options -->
+    <string name="relation_son_of">Son of</string>
+    <string name="relation_wife_of">Wife of</string>
+    <string name="relation_daughter_of">Daughter of</string>
+    <string name="ownership_autonomous_body">Autonomous body</string>
+    <string name="ownership_central_government">Central government</string>
+    <string name="ownership_charitable_trust">Charitable trust</string>
+    <string name="ownership_driving_school">Driving training school</string>
+    <string name="ownership_divyangjan_gst">Divyangjan, availing GST concession</string>
+    <string name="ownership_divyangjan_no_gst">Divyangjan, without GST concession</string>
+    <string name="ownership_educational_institute">Educational institute</string>
+    <string name="ownership_firm">Firm</string>
+    <string name="ownership_government_undertaking">Government undertaking</string>
+    <string name="ownership_individual">Individual</string>
+    <string name="ownership_local_authority">Local authority</string>
+    <string name="ownership_multiple_owner">Multiple owner</string>
+    <string name="ownership_others">Others</string>
+    <string name="ownership_police">Police department</string>
+    <string name="ownership_state_government">State government</string>
+    <string name="ownership_state_transport">State transport corporation or department</string>
+    <string name="class_with_gear">Motorcycle with gear</string>
+    <string name="class_without_gear">Motorcycle without gear / scooter</string>
+    <string name="class_moped">Moped</string>
+    <string name="vehicle_status_new">New vehicle</string>
+    <string name="vehicle_status_ex_army">Ex-army vehicle</string>
+    <string name="vehicle_status_imported">Imported vehicle</string>
+    <string name="vehicle_status_e_rickshaw">In-use e-rickshaw or e-cart</string>
+    <string name="finance_none">No finance</string>
+    <string name="finance_hire_purchase">Hire purchase or lease</string>
+    <string name="finance_hypothecation">Hypothecation (loan)</string>
+
+    <!-- Application status -->
+    <string name="status_documents_pending">Documents pending</string>
+    <string name="status_in_review">In review</string>
+    <string name="status_form_generated">Form generated</string>
+    <string name="status_submitted_to_rto">Submitted to RTO</string>
+    <string name="status_registered">Registered</string>
+    <string name="status_rejected">Rejected</string>
+    <string name="label_application_status">Application status</string>
+
+    <!-- Owner and address -->
+    <string name="step_address">Address</string>
+    <string name="section_contact">Contact &amp; birth</string>
+    <string name="section_nominee">Nominee (optional)</string>
+    <string name="section_permanent_address">Permanent address</string>
+    <string name="section_temporary_address">Temporary address</string>
+    <string name="label_full_name">Full name</string>
+    <string name="label_relation_type">Son, wife or daughter of</string>
+    <string name="label_relation_name">Name of father or husband</string>
+    <string name="label_date_of_birth">Date of birth (optional)</string>
+    <string name="label_age">Age</string>
+    <string name="helper_age">In years. Picking a date of birth works it out for you</string>
+    <string name="label_ownership_type">Ownership type</string>
+    <string name="label_pan">PAN (optional)</string>
+    <string name="helper_pan">10 characters, e.g. ABCDE1234F</string>
+    <string name="label_place_of_birth">Place of birth</string>
+    <string name="label_born_outside_india">Born outside India</string>
+    <string name="description_born_outside_india">Form 20 then asks when they migrated to India</string>
+    <string name="label_migrated_on">Migrated to India on</string>
+    <string name="label_nominee_name">Nominee name</string>
+    <string name="label_nominee_relationship">Relationship with nominee</string>
+    <string name="label_address_line1">House, street</string>
+    <string name="label_address_line2">Area, locality</string>
+    <string name="label_city">City, town or village</string>
+    <string name="label_district">District</string>
+    <string name="label_state">State</string>
+    <string name="address_part_label">%1$s · %2$s</string>
+    <string name="label_same_as_permanent">Same as permanent address</string>
+    <string name="description_same_as_permanent">Turn off to enter a temporary or official address</string>
+    <string name="label_duration_of_stay">Duration of stay at present address</string>
+    <string name="helper_optional">Optional</string>
+
+    <!-- Vehicle and purchase -->
+    <string name="section_purchase">Purchase</string>
+    <string name="label_vehicle_class">Class of vehicle</string>
+    <string name="label_vehicle_status">The vehicle is</string>
+    <string name="label_vehicle_type">Type of vehicle</string>
+    <string name="label_month_year">Month and year of manufacture</string>
+    <string name="helper_month_year">MM/YYYY, e.g. 03/2026</string>
+    <string name="label_cylinders">Number of cylinders</string>
+    <string name="label_horsepower">Horsepower (BHP)</string>
+    <string name="label_wheelbase">Maker\'s classification or wheelbase</string>
+    <string name="label_colour">Colour</string>
+    <string name="label_previous_registration">Previous registration number</string>
+    <string name="label_invoice_number">Invoice number</string>
+    <string name="label_invoice_date">Invoice date</string>
+
+    <!-- Finance, insurance and fee -->
+    <string name="label_finance_type">Hire purchase, lease or hypothecation</string>
+    <string name="label_financier_address">Financier\'s address</string>
+    <string name="label_insurance_exempted">Exempted from insurance</string>
+    <string name="description_insurance_exempted">Only with an exemption order, which must be enclosed</string>
+    <string name="label_exemption_order">Exemption order reference</string>
+    <string name="label_insurance_number">Insurance certificate or cover note no.</string>
+    <string name="label_insurance_date">Insurance date</string>
+    <string name="label_insurance_company">Insurance company</string>
+    <string name="label_valid_from">Valid from</string>
+    <string name="label_valid_to">Valid to</string>
+    <string name="section_fee">Registration fee (optional)</string>
+    <string name="label_fee_paid">Fee paid (₹)</string>
+    <string name="helper_fee">Fill in once paid</string>
+    <string name="label_fee_date">Fee paid on</string>
+
+    <!-- Dealer -->
+    <string name="section_dealer">Dealer</string>
+    <string name="label_dealer_name">Dealer name</string>
+    <string name="label_dealer_address">Dealer address</string>
+    <string name="dealer_not_set_up">Add your dealership in Settings. It\'s printed on every Form 20.</string>
+    <string name="review_dealer_needed">Set up your dealership to share or copy this form.</string>
+    <string name="settings_title">Dealership</string>
+    <string name="settings_dealer_hint">Printed as item 10 on every Form 20, so you only enter it once.</string>
+    <string name="action_save">Save</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_close_settings">Close settings</string>
+
+    <!-- Outputs -->
+    <string name="item_label">Item %1$s · %2$s</string>
+    <string name="pdf_section_insurance_fee">Insurance &amp; fee</string>
+    <string name="pdf_section_finance">Hire purchase, lease or hypothecation</string>
 </resources>
