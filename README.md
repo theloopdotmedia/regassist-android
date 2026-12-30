@@ -4,6 +4,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Offline](https://img.shields.io/badge/data-stays%20on%20device-2E7D32)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Conventional Commits](https://img.shields.io/badge/commits-conventional-FE5196?logo=conventionalcommits&logoColor=white)
 
 Helps two-wheeler dealers and showroom staff fill **Form 20** (vehicle registration) without errors.
@@ -54,3 +55,7 @@ app/src/main/java/com/theloop/regassist/
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
