@@ -32,8 +32,15 @@ class DocumentChecklistTest {
 
     @Test
     fun `a subtype ticks its document`() {
-        val checklist = documentChecklist(rules, listOf("Passport"))
+        val checklist = documentChecklist(rules, listOf("AddressProof:Passport"))
 
         assertEquals(listOf(false, true), checklist.map { it.isPresent })
+    }
+
+    @Test
+    fun `an unrecognised document ticks nothing`() {
+        val checklist = documentChecklist(rules, listOf(DocumentTypes.OTHER))
+
+        assertEquals(listOf(false, false), checklist.map { it.isPresent })
     }
 }

@@ -8,13 +8,18 @@ import androidx.lifecycle.viewModelScope
 import com.theloop.regassist.core.config.ConfigRepository
 import com.theloop.regassist.feature.application.ui.ApplicationRoute
 import com.theloop.regassist.feature.documents.data.Document
+import com.theloop.regassist.feature.documents.data.DocumentRecognizer
 import com.theloop.regassist.feature.documents.data.DocumentRenderer
 import com.theloop.regassist.feature.documents.data.DocumentRepository
 import com.theloop.regassist.feature.documents.data.DocumentSource
+import com.theloop.regassist.feature.documents.data.RecognitionQueue
 import com.theloop.regassist.feature.documents.domain.ChecklistItem
 import com.theloop.regassist.feature.documents.domain.DocumentImportException
 import com.theloop.regassist.feature.documents.domain.ImportFailure
+import com.theloop.regassist.feature.documents.domain.TypeOption
 import com.theloop.regassist.feature.documents.domain.documentChecklist
+import com.theloop.regassist.feature.documents.domain.typeLabel
+import com.theloop.regassist.feature.documents.domain.typeOptions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +32,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** A document with what it was detected as, labelled from the config; null until detected. */
+/**
+ * A document with what it was detected as, labelled from the config; null until detected, or when
+ * it's none of the config's types.
+ */
 data class DocumentItem(val document: Document, val typeLabel: String?)
 
 /** How far a batch of files has got. */
@@ -41,6 +49,10 @@ data class DocumentsUiState(
     /** The required documents, from the config. */
     val checklist: List<ChecklistItem> = emptyList(),
     val documents: List<DocumentItem> = emptyList(),
+    /** Whether any document is still being read, so the checklist may not be final. */
+    val isReading: Boolean = false,
+    /** The types a document can be set to by hand. */
+    val typeOptions: List<TypeOption> = emptyList(),
     /** Set while files are being copied in. */
     val progress: ImportProgress? = null,
     /** Shown until dismissed. */
@@ -54,6 +66,8 @@ class DocumentsViewModel @Inject constructor(
     private val documents: DocumentRepository,
     configs: ConfigRepository,
     private val renderer: DocumentRenderer,
+    private val recognizer: DocumentRecognizer,
+    private val recognition: RecognitionQueue,
 ) : ViewModel() {
 
     private val applicationId: Long = checkNotNull(savedStateHandle[ApplicationRoute.APPLICATION_ID])
@@ -65,11 +79,12 @@ class DocumentsViewModel @Inject constructor(
 
     val uiState: StateFlow<DocumentsUiState> =
         combine(documents.observe(applicationId), configs.config, imports) { documents, config, imports ->
-            val labels = config.documents.associate { it.type to it.label }
             DocumentsUiState(
                 isLoading = false,
                 checklist = documentChecklist(config.documents, documents.map { it.detectedType }),
-                documents = documents.map { doc -> DocumentItem(doc, doc.detectedType?.let { labels[it] ?: it }) },
+                documents = documents.map { DocumentItem(it, typeLabel(config.documents, it.detectedType)) },
+                isReading = documents.any { !it.isRead },
+                typeOptions = typeOptions(config.documents),
                 progress = imports.progress,
                 failures = imports.failures,
             )
@@ -83,6 +98,19 @@ class DocumentsViewModel @Inject constructor(
 
     fun onDelete(document: Document) {
         viewModelScope.launch { documents.delete(document) }
+    }
+
+    /** Sets the type by hand, from [DocumentsUiState.typeOptions] or Other. */
+    fun onChangeType(document: Document, type: String) {
+        viewModelScope.launch { recognizer.setType(document, type) }
+    }
+
+    /** Reads the document again; a type set by hand stays. */
+    fun onReread(document: Document) {
+        viewModelScope.launch {
+            documents.markUnread(document.id)
+            recognition.enqueue(document.id)
+        }
     }
 
     fun onDismissFailures() {
@@ -112,7 +140,7 @@ class DocumentsViewModel @Inject constructor(
         var source: DocumentSource? = null
         try {
             source = documents.source(uri)
-            documents.add(applicationId, source)
+            recognition.enqueue(documents.add(applicationId, source).id)
         } catch (e: DocumentImportException) {
             val name = source?.name ?: uri.lastPathSegment ?: uri.toString()
             imports.update { it.copy(failures = it.failures + FailedFile(name, e.reason)) }

@@ -1,5 +1,7 @@
 package com.theloop.regassist.feature.documents.data
 
+import com.theloop.regassist.feature.documents.domain.Classification
+import com.theloop.regassist.feature.documents.domain.DetectionConfidence
 import com.theloop.regassist.feature.documents.domain.DocumentFiles
 import com.theloop.regassist.feature.documents.domain.DocumentImportException
 import com.theloop.regassist.feature.documents.domain.ImportFailure
@@ -74,15 +76,58 @@ class DocumentRepositoryTest {
     }
 
     @Test
-    fun `the detected type can be set and corrected`() = runTest {
+    fun `a type set by hand is marked and can be corrected`() = runTest {
         val id = applications.insertApplication()
         val document = repository.add(id, pdf())
 
-        repository.setDetectedType(document.id, "Invoice")
-        assertEquals("Invoice", repository.observe(id).first().single().detectedType)
+        repository.setTypeManually(document.id, "Invoice")
+        repository.setTypeManually(document.id, "Insurance")
 
-        repository.setDetectedType(document.id, "Insurance")
-        assertEquals("Insurance", repository.observe(id).first().single().detectedType)
+        val saved = repository.observe(id).first().single()
+        assertEquals("Insurance", saved.detectedType)
+        assertTrue(saved.typeSetManually)
+        assertNull(saved.detectionConfidence)
+    }
+
+    @Test
+    fun `saving a recognition marks the document read with its type and confidence`() = runTest {
+        val id = applications.insertApplication()
+        val document = repository.add(id, pdf())
+        assertFalse(document.isRead)
+        assertEquals(listOf(document.id), repository.unreadIds())
+
+        repository.saveRecognition(document.id, "TAX INVOICE", Classification("Invoice", DetectionConfidence.High))
+
+        val saved = repository.get(document.id)!!
+        assertTrue(saved.isRead)
+        assertEquals("Invoice", saved.detectedType)
+        assertEquals(DetectionConfidence.High, saved.detectionConfidence)
+        assertTrue(repository.unreadIds().isEmpty())
+    }
+
+    @Test
+    fun `reading again never replaces a type set by hand`() = runTest {
+        val id = applications.insertApplication()
+        val document = repository.add(id, pdf())
+        repository.setTypeManually(document.id, "Insurance")
+
+        repository.markUnread(document.id)
+        assertFalse(repository.get(document.id)!!.isRead)
+        repository.saveRecognition(document.id, "TAX INVOICE", Classification("Invoice", DetectionConfidence.High))
+
+        val saved = repository.get(document.id)!!
+        assertTrue(saved.isRead)
+        assertEquals("Insurance", saved.detectedType)
+        assertNull(saved.detectionConfidence)
+    }
+
+    @Test
+    fun `pages past the limit are counted as skipped`() = runTest {
+        val id = applications.insertApplication()
+        val document = repository.add(id, pdf())
+
+        assertEquals(0, document.pagesSkipped)
+        assertEquals(4, document.copy(pageCount = 14).pagesSkipped)
     }
 
     @Test

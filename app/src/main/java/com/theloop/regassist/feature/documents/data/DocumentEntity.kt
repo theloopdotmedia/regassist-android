@@ -1,5 +1,6 @@
 package com.theloop.regassist.feature.documents.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -26,8 +27,13 @@ data class DocumentEntity(
     val filePath: String,
     val mimeType: String,
     val pageCount: Int,
-    /** What the document was recognised as, such as an invoice; null until detected. */
+    /** What the document was recognised as; see DocumentTypes. Null until detected. */
     val detectedType: String?,
+    /** A DetectionConfidence name; null until detected, when unrecognised, or when set by hand. */
+    val detectionConfidence: String?,
+    /** The user chose [detectedType], so reading the document again never changes it. */
+    @ColumnInfo(defaultValue = "0") val typeSetManually: Boolean,
+    /** The recognised text, ID numbers masked; null until read. Never logged. */
     val ocrText: String?,
     /** Only ever the masked form, e.g. "XXXX XXXX 1234"; the full ID number is never stored. */
     val maskedIdNumber: String?,

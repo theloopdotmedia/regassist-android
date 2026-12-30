@@ -25,8 +25,28 @@ interface DocumentDao {
     @Query("DELETE FROM documents WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("UPDATE documents SET detectedType = :type WHERE id = :id")
-    suspend fun updateDetectedType(id: Long, type: String?)
+    @Query("SELECT * FROM documents WHERE id = :id")
+    suspend fun get(id: Long): DocumentEntity?
+
+    /** Documents not read yet, or whose reading never finished. */
+    @Query("SELECT id FROM documents WHERE ocrText IS NULL")
+    suspend fun unreadIds(): List<Long>
+
+    /** Saves what was read and recognised, keeping a type the user chose. */
+    @Query(
+        "UPDATE documents SET ocrText = :ocrText, maskedIdNumber = :maskedIdNumber, " +
+            "detectedType = CASE WHEN typeSetManually THEN detectedType ELSE :type END, " +
+            "detectionConfidence = CASE WHEN typeSetManually THEN detectionConfidence ELSE :confidence END " +
+            "WHERE id = :id",
+    )
+    suspend fun saveRecognition(id: Long, ocrText: String, maskedIdNumber: String?, type: String, confidence: String?)
+
+    @Query("UPDATE documents SET detectedType = :type, detectionConfidence = NULL, typeSetManually = 1 WHERE id = :id")
+    suspend fun setTypeManually(id: Long, type: String)
+
+    /** Marks the document to be read again. */
+    @Query("UPDATE documents SET ocrText = NULL WHERE id = :id")
+    suspend fun markUnread(id: Long)
 
     /** Every stored application, to tell which document folders still belong to one. */
     @Query("SELECT id FROM applications")

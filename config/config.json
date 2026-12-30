@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "2027.01.1",
+  "version": "2027.01.2",
   "publishedAt": "2027-01-05",
   "form20": {
     "title": "Form 20 — Application for registration of a motor vehicle",
@@ -98,7 +98,8 @@
     { "type": "SaleCertificate", "label": "Form 21 — Sale certificate", "required": true },
     { "type": "Roadworthiness", "label": "Form 22 — Roadworthiness certificate", "required": true },
     { "type": "Insurance", "label": "Insurance certificate or cover note", "required": true },
-    { "type": "AddressProof", "label": "Proof of address", "required": true, "subtypes": ["Aadhaar", "VoterId", "Passport", "DrivingLicence", "UtilityBill"] }
+    { "type": "AddressProof", "label": "Proof of address", "required": true, "subtypes": ["Aadhaar", "VoterId", "Passport", "DrivingLicence", "UtilityBill"],
+      "subtypeLabels": { "Aadhaar": "Aadhaar", "VoterId": "Voter ID", "Passport": "Passport", "DrivingLicence": "Driving licence", "UtilityBill": "Utility bill" } }
   ],
   "detection": {
     "Invoice": { "keywords": ["tax invoice", "gstin", "invoice no", "invoice date", "hsn"], "patterns": ["\\b\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\\b"], "minMatches": 2 },

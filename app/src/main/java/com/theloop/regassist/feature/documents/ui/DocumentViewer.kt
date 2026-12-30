@@ -80,7 +80,7 @@ fun DocumentViewer(
                 CloseTopBar(closeDescription = stringResource(R.string.cd_close_viewer), onClose = onDismiss) {
                     Column {
                         Text(
-                            text = item.typeLabel ?: stringResource(R.string.document_detecting),
+                            text = item.displayLabel(),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (document.pageCount > 1) {

@@ -28,7 +28,11 @@ data class DocumentRule(
     val required: Boolean,
     /** The kinds of document accepted for this one, such as Aadhaar for proof of address. */
     val subtypes: List<String> = emptyList(),
-)
+    /** How each subtype is shown, such as "Voter ID"; a subtype left out is shown as written. */
+    val subtypeLabels: Map<String, String> = emptyMap(),
+) {
+    fun subtypeLabel(subtype: String): String = subtypeLabels[subtype] ?: subtype
+}
 
 /** A document matches when at least [minMatches] of its [keywords] and regex [patterns] are found. */
 @Serializable

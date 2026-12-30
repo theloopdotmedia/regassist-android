@@ -43,13 +43,28 @@ internal class FakeDocumentDao(private val applications: () -> FakeApplicationDa
 
     override suspend fun delete(id: Long) = documents.update { rows -> rows.filterNot { it.id == id } }
 
-    override suspend fun updateDetectedType(id: Long, type: String?) =
-        documents.update { rows -> rows.map { if (it.id == id) it.copy(detectedType = type) else it } }
+    override suspend fun get(id: Long) = rows.firstOrNull { it.id == id }
+
+    override suspend fun unreadIds() = rows.filter { it.ocrText == null }.map { it.id }
+
+    override suspend fun saveRecognition(id: Long, ocrText: String, maskedIdNumber: String?, type: String, confidence: String?) =
+        update(id) {
+            val read = it.copy(ocrText = ocrText, maskedIdNumber = maskedIdNumber)
+            if (it.typeSetManually) read else read.copy(detectedType = type, detectionConfidence = confidence)
+        }
+
+    override suspend fun setTypeManually(id: Long, type: String) =
+        update(id) { it.copy(detectedType = type, detectionConfidence = null, typeSetManually = true) }
+
+    override suspend fun markUnread(id: Long) = update(id) { it.copy(ocrText = null) }
 
     override suspend fun applicationIds(): List<Long> = applications()?.rows?.map { it.id }.orEmpty()
 
     /** What ON DELETE CASCADE does when [applicationId] is deleted. */
     fun cascade(applicationId: Long) = documents.update { rows -> rows.filterNot { it.applicationId == applicationId } }
+
+    private fun update(id: Long, change: (DocumentEntity) -> DocumentEntity) =
+        documents.update { rows -> rows.map { if (it.id == id) change(it) else it } }
 
     private fun checkApplication(applicationId: Long) {
         val apps = applications() ?: return
@@ -76,6 +91,8 @@ internal fun documentRow(applicationId: Long, filePath: String, addedAt: Long = 
     mimeType = "application/pdf",
     pageCount = 1,
     detectedType = null,
+    detectionConfidence = null,
+    typeSetManually = false,
     ocrText = null,
     maskedIdNumber = null,
     addedAt = addedAt,

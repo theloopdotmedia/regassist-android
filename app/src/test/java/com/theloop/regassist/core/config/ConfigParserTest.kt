@@ -27,7 +27,7 @@ class ConfigParserTest {
         val parsed = ConfigParser.parse(json)
         assertTrue(parsed.ignoredKeys.isEmpty())
         with(parsed.config) {
-            assertEquals("2027.01.1", version)
+            assertEquals("2027.01.2", version)
             assertEquals(LocalDate.of(2027, 1, 5), publishedAt)
             assertTrue(form20.title.isNotBlank())
             assertEquals(listOf("owner", "address", "vehicle", "financeInsurance"), form20.sections.map { it.key })

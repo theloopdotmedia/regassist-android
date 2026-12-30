@@ -7,13 +7,11 @@ data class ChecklistItem(val type: String, val label: String, val isPresent: Boo
 
 /**
  * The required documents from [rules], each ticked once a document detected as that type, or as
- * one of its subtypes (Aadhaar for proof of address), is among [detectedTypes].
+ * one of its subtypes ("AddressProof:Aadhaar" for proof of address), is among [detectedTypes].
  */
-fun documentChecklist(rules: List<DocumentRule>, detectedTypes: Collection<String?>): List<ChecklistItem> =
-    rules.filter { it.required }.map { rule ->
-        ChecklistItem(
-            type = rule.type,
-            label = rule.label,
-            isPresent = detectedTypes.any { it == rule.type || it in rule.subtypes },
-        )
+fun documentChecklist(rules: List<DocumentRule>, detectedTypes: Collection<String?>): List<ChecklistItem> {
+    val present = detectedTypes.filterNotNull().map(DocumentTypes::ruleType).toSet()
+    return rules.filter { it.required }.map { rule ->
+        ChecklistItem(type = rule.type, label = rule.label, isPresent = rule.type in present)
     }
+}

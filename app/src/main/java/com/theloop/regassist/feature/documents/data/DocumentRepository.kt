@@ -1,6 +1,9 @@
 package com.theloop.regassist.feature.documents.data
 
 import android.net.Uri
+import com.theloop.regassist.feature.documents.domain.AadhaarMasking
+import com.theloop.regassist.feature.documents.domain.Classification
+import com.theloop.regassist.feature.documents.domain.DetectionConfidence
 import com.theloop.regassist.feature.documents.domain.DocumentFiles
 import com.theloop.regassist.feature.documents.domain.DocumentImportException
 import com.theloop.regassist.feature.documents.domain.ImportFailure
@@ -17,11 +20,22 @@ data class Document(
     val filePath: String,
     val mimeType: String,
     val pageCount: Int,
-    /** A [com.theloop.regassist.core.config.DocumentRule] type or subtype; null until detected. */
+    /** See [com.theloop.regassist.feature.documents.domain.DocumentTypes]; null until detected. */
     val detectedType: String?,
+    val detectionConfidence: DetectionConfidence?,
+    val typeSetManually: Boolean,
+    /** Whether its text has been read; until then it's being read. */
+    val isRead: Boolean,
     val addedAt: Long,
 ) {
     val isPdf: Boolean get() = mimeType == DocumentFiles.PDF
+
+    /** Pages past [MAX_READ_PAGES], which aren't read. */
+    val pagesSkipped: Int get() = (pageCount - MAX_READ_PAGES).coerceAtLeast(0)
+
+    companion object {
+        const val MAX_READ_PAGES = 10
+    }
 }
 
 class DocumentRepository internal constructor(
@@ -55,6 +69,8 @@ class DocumentRepository internal constructor(
                 mimeType = stored.mimeType,
                 pageCount = stored.pageCount,
                 detectedType = null,
+                detectionConfidence = null,
+                typeSetManually = false,
                 ocrText = null,
                 maskedIdNumber = null,
                 addedAt = clock(),
@@ -79,8 +95,28 @@ class DocumentRepository internal constructor(
         files.delete(document.filePath)
     }
 
-    /** Records what the document was recognised as; also for correcting it by hand. */
-    suspend fun setDetectedType(id: Long, type: String?) = dao.updateDetectedType(id, type)
+    suspend fun get(id: Long): Document? = dao.get(id)?.toDocument()
+
+    /** Documents still to be read, including any whose reading never finished. */
+    suspend fun unreadIds(): List<Long> = dao.unreadIds()
+
+    /** The detected types of [applicationId]'s documents, null for any not detected yet. */
+    suspend fun detectedTypes(applicationId: Long): List<String?> = dao.getAll(applicationId).map { it.detectedType }
+
+    /**
+     * Saves the document's [text] and what it was recognised as, keeping a type the user chose.
+     * Aadhaar numbers are masked here, so the full number never reaches the database.
+     */
+    suspend fun saveRecognition(id: Long, text: String, classification: Classification) {
+        val masked = AadhaarMasking.mask(text)
+        dao.saveRecognition(id, masked.text, masked.maskedIdNumber, classification.type, classification.confidence?.name)
+    }
+
+    /** Sets the type by hand; reading the document again won't change it. */
+    suspend fun setTypeManually(id: Long, type: String) = dao.setTypeManually(id, type)
+
+    /** Marks the document to be read again. */
+    suspend fun markUnread(id: Long) = dao.markUnread(id)
 
     /** The rows of [applicationId]'s documents, kept while its deletion can still be undone. */
     suspend fun snapshot(applicationId: Long): List<DocumentEntity> = dao.getAll(applicationId)
@@ -113,5 +149,8 @@ private fun DocumentEntity.toDocument() = Document(
     mimeType = mimeType,
     pageCount = pageCount,
     detectedType = detectedType,
+    detectionConfidence = DetectionConfidence.entries.firstOrNull { it.name == detectionConfidence },
+    typeSetManually = typeSetManually,
+    isRead = ocrText != null,
     addedAt = addedAt,
 )
