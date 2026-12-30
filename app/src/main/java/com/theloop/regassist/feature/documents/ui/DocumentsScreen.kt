@@ -557,13 +557,17 @@ private fun Thumbnail(document: Document, loadThumbnail: suspend (Document) -> B
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            is ThumbnailState.Loaded -> Image(
-                bitmap = state.bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
-                modifier = Modifier.fillMaxSize(),
-            )
+            is ThumbnailState.Loaded -> {
+                // Pages fill the card from the top; wider ones, like ID cards, show whole.
+                val isWide = state.bitmap.width > state.bitmap.height
+                Image(
+                    bitmap = state.bitmap,
+                    contentDescription = null,
+                    contentScale = if (isWide) ContentScale.Fit else ContentScale.Crop,
+                    alignment = if (isWide) Alignment.Center else Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
