@@ -258,7 +258,7 @@
     <string name="rules_up_to_date">You have the latest rules</string>
     <string name="rules_check_failed">Couldn\'t check for updates. Check your connection and try again.</string>
     <string name="section_about">About</string>
-    <string name="label_app_version">App version</string>
+    <string name="about_version">Version %1$s</string>
 
     <!-- Outputs -->
     <string name="item_label">Item %1$s · %2$s</string>

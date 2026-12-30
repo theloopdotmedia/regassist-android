@@ -53,6 +53,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.AppCard
+import com.theloop.regassist.core.ui.AppLogo
 import com.theloop.regassist.core.ui.AppSearchField
 import com.theloop.regassist.core.ui.EmptyState
 import com.theloop.regassist.core.ui.PreviewSurface
@@ -153,6 +154,7 @@ private fun HomeContent(
                 modifier = Modifier.padding(start = Spacing.md, end = Spacing.xs, top = Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                AppLogo(size = 36.dp, modifier = Modifier.padding(end = Spacing.sm))
                 Text(
                     text = stringResource(R.string.home_title),
                     style = MaterialTheme.typography.headlineMedium,

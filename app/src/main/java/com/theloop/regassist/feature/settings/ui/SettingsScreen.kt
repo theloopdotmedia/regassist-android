@@ -2,6 +2,7 @@ package com.theloop.regassist.feature.settings.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,11 +27,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theloop.regassist.BuildConfig
 import com.theloop.regassist.R
 import com.theloop.regassist.core.config.RefreshResult
+import com.theloop.regassist.core.ui.AppLogo
 import com.theloop.regassist.core.ui.AppTextField
 import com.theloop.regassist.core.ui.CloseTopBar
 import com.theloop.regassist.core.ui.LabeledValue
@@ -111,7 +115,17 @@ private fun SettingsContent(
             }
             FormRulesSection(state, onCheckForUpdates)
             SectionCard(title = stringResource(R.string.section_about), modifier = Modifier.padding(bottom = Spacing.md)) {
-                LabeledValue(label = stringResource(R.string.label_app_version), value = BuildConfig.VERSION_NAME)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    AppLogo(size = 48.dp)
+                    Column {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
