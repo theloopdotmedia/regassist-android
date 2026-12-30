@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val configBaseUrl = "https://raw.githubusercontent.com/theloopdotmedia/regassist-android/main/config"
+
 android {
     namespace = "com.theloop.regassist"
     compileSdk {
@@ -22,7 +24,12 @@ android {
     }
 
     buildTypes {
+        // Where the app checks for new form and document rules; see ConfigRepository.
+        debug {
+            buildConfigField("String", "CONFIG_URL", "\"$configBaseUrl/config-debug.json\"")
+        }
         release {
+            buildConfigField("String", "CONFIG_URL", "\"$configBaseUrl/config.json\"")
             optimization {
                 enable = true
             }
@@ -33,6 +40,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
     // Robolectric runs the Room migration tests, which read the exported schemas as assets.
@@ -65,16 +73,19 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.okhttp)
     ksp(libs.androidx.room.compiler)
     ksp(libs.hilt.compiler)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

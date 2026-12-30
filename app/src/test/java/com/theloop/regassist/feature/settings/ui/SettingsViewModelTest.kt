@@ -1,5 +1,11 @@
 package com.theloop.regassist.feature.settings.ui
 
+import com.theloop.regassist.core.config.ConfigRepository
+import com.theloop.regassist.core.config.RefreshResult
+import com.theloop.regassist.core.config.bundledConfig
+import com.theloop.regassist.core.config.bundledConfigJson
+import com.theloop.regassist.core.config.testConfigRepository
+import com.theloop.regassist.core.config.withVersion
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.validAddress
 import com.theloop.regassist.feature.settings.FakeDealerProfileDao
@@ -9,6 +15,7 @@ import com.theloop.regassist.feature.settings.domain.DealerField
 import com.theloop.regassist.feature.settings.domain.DealerProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +29,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -35,7 +44,8 @@ class SettingsViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel() = SettingsViewModel(DealerProfileRepository(dao)).also { advanceUntilIdle() }
+    private fun TestScope.viewModel(configs: ConfigRepository = testConfigRepository()) =
+        SettingsViewModel(DealerProfileRepository(dao), configs).also { advanceUntilIdle() }
 
     private val SettingsViewModel.state get() = uiState.value
 
@@ -98,5 +108,43 @@ class SettingsViewModelTest {
 
         assertEquals(DealerProfileEntity(name = "Sai Motors", address = validAddress.copy(line2 = "")), dao.row.value)
         assertTrue(vm.state.isClosed)
+    }
+
+    @Test
+    fun `shows the config in use and that it was never checked`() = runTest {
+        val vm = viewModel()
+        assertEquals(bundledConfig.version, vm.state.configVersion)
+        assertEquals(bundledConfig.publishedAt, vm.state.configPublishedAt)
+        assertNull(vm.state.configCheckedAt)
+    }
+
+    @Test
+    fun `checking for updates shows the new version once it lands`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().body(bundledConfigJson().withVersion("2099.1.1")).build())
+            server.start()
+            val vm = viewModel(testConfigRepository(url = server.url("/config.json").toString(), clock = { 42L }))
+
+            vm.onCheckForUpdates()
+            val state = vm.uiState.first { it.updateResult != null }
+            advanceUntilIdle()
+
+            assertEquals(RefreshResult.Updated, state.updateResult)
+            assertFalse(vm.state.isCheckingForUpdates)
+            assertEquals("2099.1.1", vm.state.configVersion)
+            assertEquals(42L, vm.state.configCheckedAt)
+        }
+    }
+
+    @Test
+    fun `a failed check says so and keeps the config`() = runTest {
+        val vm = viewModel()
+
+        vm.onCheckForUpdates()
+        val state = vm.uiState.first { it.updateResult != null }
+
+        assertEquals(RefreshResult.Failed, state.updateResult)
+        assertEquals(bundledConfig.version, state.configVersion)
+        assertNull(state.configCheckedAt)
     }
 }

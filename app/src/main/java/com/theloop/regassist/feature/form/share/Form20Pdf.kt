@@ -17,6 +17,8 @@ import com.theloop.regassist.feature.form.domain.AddressPart
 import com.theloop.regassist.feature.form.domain.DEALER_ITEM
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
+import com.theloop.regassist.feature.form.domain.Form20Layout
+import com.theloop.regassist.feature.form.domain.ItemOrder
 import com.theloop.regassist.feature.form.domain.OutputDateFormat
 import com.theloop.regassist.feature.form.domain.address
 import com.theloop.regassist.feature.form.domain.addressPart
@@ -31,8 +33,13 @@ import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Writes [form] as a Form 20 style PDF in the app's cache and returns a shareable URI. */
-suspend fun exportForm20Pdf(context: Context, form: Form20, dealer: DealerProfile): Uri = withContext(Dispatchers.IO) {
+/** Writes [form] as a Form 20 style PDF in the app's cache, laid out by [layout], and returns a shareable URI. */
+suspend fun exportForm20Pdf(
+    context: Context,
+    layout: Form20Layout,
+    form: Form20,
+    dealer: DealerProfile,
+): Uri = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, PDF_DIR).apply { mkdirs() }
     // Only the latest export is needed; older ones were already shared.
     dir.listFiles()?.forEach { it.delete() }
@@ -40,7 +47,7 @@ suspend fun exportForm20Pdf(context: Context, form: Form20, dealer: DealerProfil
     val file = File(dir, "Form20_$name.pdf")
 
     val document = PdfDocument()
-    Form20Pages(context, document).draw(form, dealer.trimmed())
+    Form20Pages(context, document).draw(layout, form, dealer.trimmed())
     file.outputStream().use(document::writeTo)
     document.close()
 
@@ -73,8 +80,8 @@ private const val LINE_HEIGHT = 14f
 private const val SIGNATURE_BLOCK = 110f
 
 /**
- * Draws the form on as many A4 pages as it needs: the Form 20 heading, a row per value with its
- * official item number, the finance note, and signature lines.
+ * Draws the form on as many A4 pages as it needs: the config's title, a row per value with its
+ * official item number and label from the config, the finance note, and signature lines.
  */
 private class Form20Pages(private val context: Context, private val document: PdfDocument) {
     private val text = paint(10f)
@@ -87,36 +94,38 @@ private class Form20Pages(private val context: Context, private val document: Pd
     private var y = MARGIN
     private var lastItem: String? = null
 
-    fun draw(form: Form20, dealer: DealerProfile) {
-        heading()
-        for (field in Form20Field.entries) {
-            val item = field.item ?: continue
-            when (field) {
-                Form20Field.FullName -> section(R.string.section_owner)
-                Form20Field.VehicleClass -> {
-                    section(R.string.section_purchase)
-                    row(DEALER_ITEM, context.getString(R.string.label_dealer_name), dealer.name)
-                    row(DEALER_ITEM, context.getString(R.string.label_dealer_address), dealer.address.formatted())
-                    section(R.string.section_vehicle)
-                }
-                Form20Field.InsuranceNumber -> section(R.string.pdf_section_insurance_fee)
-                else -> Unit
-            }
-            val address = field.addressPart()
+    fun draw(layout: Form20Layout, form: Form20, dealer: DealerProfile) {
+        heading(layout.title)
+        // The printed form runs in item order, whichever order the app asks for things in.
+        val numbered = layout.fields
+            .mapNotNull { spec -> spec.item?.let { it to spec } }
+            .sortedWith(compareBy(ItemOrder) { it.first })
+        var dealerDrawn = false
+        for ((item, spec) in numbered) {
+            if (!dealerDrawn && ItemOrder.compare(item, DEALER_ITEM) > 0) dealerDrawn = dealerRows(dealer)
+            val address = spec.field.addressPart()
             when {
                 // Each address prints on one row, under its first part.
-                address == null -> row(item, context.getString(field.label), value(form, field))
+                address == null -> row(item, spec.label, value(form, spec.field))
                 address.second == AddressPart.Line1 -> row(item, context.getString(address.first.label), addressValue(form, address.first))
             }
         }
+        if (!dealerDrawn) dealerRows(dealer)
         section(R.string.pdf_section_finance)
-        row(null, context.getString(Form20Field.FinanceType.label), value(form, Form20Field.FinanceType))
+        row(null, layout.spec(Form20Field.FinanceType).label, value(form, Form20Field.FinanceType))
         if (form.applies(Form20Field.FinancierName)) {
-            row(null, context.getString(Form20Field.FinancierName.label), value(form, Form20Field.FinancierName))
+            row(null, layout.spec(Form20Field.FinancierName).label, value(form, Form20Field.FinancierName))
             row(null, context.getString(AddressKind.Financier.label), addressValue(form, AddressKind.Financier))
         }
         signatures()
         document.finishPage(page)
+    }
+
+    /** Item 10, from the dealer profile. Returns true once drawn. */
+    private fun dealerRows(dealer: DealerProfile): Boolean {
+        row(DEALER_ITEM, context.getString(R.string.label_dealer_name), dealer.name)
+        row(DEALER_ITEM, context.getString(R.string.label_dealer_address), dealer.address.formatted())
+        return true
     }
 
     private fun value(form: Form20, field: Form20Field): String =
@@ -139,14 +148,12 @@ private class Form20Pages(private val context: Context, private val document: Pd
         y = MARGIN + 10f
     }
 
-    private fun heading() {
+    private fun heading(title: String) {
         val center = PAGE_WIDTH / 2f
         y += 10f
-        canvas.drawText(context.getString(R.string.pdf_title).uppercase(), center, y, paint(18f, bold = true, center = true))
+        canvas.drawText(title, center, y, paint(14f, bold = true, center = true))
         y += 16f
         canvas.drawText(context.getString(R.string.pdf_rule), center, y, paint(10f, color = Color.DKGRAY, center = true))
-        y += 18f
-        canvas.drawText(context.getString(R.string.pdf_subtitle), center, y, paint(12f, center = true))
         y += 16f
         canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, rule.apply { color = Color.BLACK })
         rule.color = Color.LTGRAY

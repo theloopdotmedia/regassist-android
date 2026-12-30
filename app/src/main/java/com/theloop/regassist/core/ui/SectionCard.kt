@@ -19,10 +19,13 @@ import androidx.compose.ui.semantics.semantics
 import com.theloop.regassist.R
 import com.theloop.regassist.core.ui.theme.Spacing
 
-/** Flat, outlined card that groups related content under a title, with an Edit button when [onEdit] is set. */
+/**
+ * Flat, outlined card that groups related content under a title, with an Edit button when [onEdit]
+ * is set. Leave out [title] when the screen's heading already names the content; Edit then has no place.
+ */
 @Composable
 fun SectionCard(
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -32,7 +35,7 @@ fun SectionCard(
             modifier = Modifier.padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (title != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,

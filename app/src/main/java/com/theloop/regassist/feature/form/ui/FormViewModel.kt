@@ -3,10 +3,11 @@ package com.theloop.regassist.feature.form.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.theloop.regassist.core.config.AppConfig
+import com.theloop.regassist.core.config.ConfigRepository
 import com.theloop.regassist.core.data.ApplicationScope
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.VehicleCatalog
-import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
 import com.theloop.regassist.feature.form.data.VehicleVariant
 import com.theloop.regassist.feature.form.data.cubicCapacityText
 import com.theloop.regassist.feature.form.data.horsepowerText
@@ -17,22 +18,25 @@ import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.domain.FinanceType
 import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.DateFields
 import com.theloop.regassist.feature.form.domain.Form20Field
+import com.theloop.regassist.feature.form.domain.Form20Layout
 import com.theloop.regassist.feature.form.domain.Form20Validator
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
+import com.theloop.regassist.feature.form.domain.OptionFields
 import com.theloop.regassist.feature.form.domain.OwnershipType
 import com.theloop.regassist.feature.form.domain.RelationType
 import com.theloop.regassist.feature.form.domain.SpecFields
 import com.theloop.regassist.feature.form.domain.VehicleClass
 import com.theloop.regassist.feature.form.domain.VehicleDetails
 import com.theloop.regassist.feature.form.domain.VehicleStatus
-import com.theloop.regassist.feature.form.domain.address
 import com.theloop.regassist.feature.form.domain.addressPart
 import com.theloop.regassist.feature.form.domain.applies
 import com.theloop.regassist.feature.form.domain.normalized
 import com.theloop.regassist.feature.form.domain.outputValue
-import com.theloop.regassist.feature.form.domain.withAddress
+import com.theloop.regassist.feature.form.domain.withDate
+import com.theloop.regassist.feature.form.domain.withText
 import com.theloop.regassist.feature.settings.data.DealerProfileRepository
 import com.theloop.regassist.feature.settings.domain.DealerProfile
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,13 +56,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class FormUiState(
+    /** Sections, labels and required fields, from the config. */
+    val layout: Form20Layout,
+    val catalog: VehicleCatalog,
     val form: Form20 = Form20(),
-    val step: FormStep = FormStep.Owner,
+    val step: FormStep = layout.steps.first(),
     /** Errors currently shown. Fields only appear here after blur or Next. */
     val errors: Map<Form20Field, FieldError> = emptyMap(),
     /** One-shot request for the UI to scroll to and focus a field. */
     val focusField: Form20Field? = null,
-    val catalog: VehicleCatalog = VehicleCatalog(emptyList()),
     /** Whether the vehicle specs are shown as editable fields instead of read-only values. */
     val isEditingSpecs: Boolean = false,
     /** The field being scanned with the camera, if any. */
@@ -72,6 +78,11 @@ data class FormUiState(
     val isClosed: Boolean = false,
 ) {
     val isSubmitted: Boolean get() = status.isSubmitted
+
+    val stepIndex: Int get() = layout.steps.indexOf(step)
+
+    /** Every error the form has now, shown or not. */
+    fun validate(): Map<Form20Field, FieldError> = Form20Validator.validate(form, layout.requiredFields)
 }
 
 /** Opens the application with [FormRoute.formId], or a new one. */
@@ -79,18 +90,18 @@ data class FormUiState(
 class FormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val applications: ApplicationRepository,
-    private val catalogs: VehicleCatalogRepository,
+    private val configs: ConfigRepository,
     private val dealers: DealerProfileRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(FormUiState())
+    private val _uiState = MutableStateFlow(configs.config.value.let { FormUiState(it.form20, it.catalog) })
     val uiState: StateFlow<FormUiState> = _uiState.asStateFlow()
 
     private var formId: Long? = savedStateHandle.get<Long>(FormRoute.FORM_ID)?.takeIf { it != FormRoute.NEW }
 
     // What's in the database, so unchanged forms aren't rewritten (which would reorder the list).
-    private var lastSaved = SaveSnapshot(Form20(), FormStep.Owner)
+    private var lastSaved = SaveSnapshot(Form20(), _uiState.value.step)
 
     // Serializes writes so submitting can't race a pending auto-save.
     private val saveLock = Mutex()
@@ -100,14 +111,18 @@ class FormViewModel @Inject constructor(
             dealers.observe().collect { dealer -> _uiState.update { it.copy(dealer = dealer) } }
         }
         viewModelScope.launch {
-            val catalog = catalogs.catalog()
+            configs.config.collect(::onConfigChange)
+        }
+        viewModelScope.launch {
             formId?.let { applications.get(it) }?.let { saved ->
-                lastSaved = SaveSnapshot(saved.form, saved.step)
-                _uiState.update { it.copy(form = saved.form, step = saved.step, status = saved.status) }
+                val step = _uiState.value.layout.stepFor(saved.step.key)
+                lastSaved = SaveSnapshot(saved.form, step)
+                _uiState.update { it.copy(form = saved.form, step = step, status = saved.status) }
             }
-            _uiState.update {
+            _uiState.update { state ->
                 // A new form is ready for typing straight away.
-                it.copy(catalog = catalog, isLoading = false, focusField = Form20Field.FullName.takeIf { formId == null })
+                val first = firstEntryField(state.layout.steps.first(), state.form, state.layout).takeIf { formId == null }
+                state.copy(isLoading = false, focusField = first)
             }
             autoSave()
         }
@@ -157,6 +172,15 @@ class FormViewModel @Inject constructor(
         it.copy(finance = it.finance.copy(type = type))
     }
 
+    /** A new config can move fields, rename steps or change what's required, so shown errors are checked again. */
+    private fun onConfigChange(config: AppConfig) {
+        _uiState.update { state ->
+            val changed = state.copy(layout = config.form20, catalog = config.catalog, step = config.form20.stepFor(state.step.key))
+            val errors = changed.validate()
+            changed.copy(errors = errors.filterKeys { it in state.errors })
+        }
+    }
+
     fun onSameAddressChange(same: Boolean) = toggle(Form20Field.TemporaryLine1) {
         it.copy(owner = it.owner.copy(temporarySameAsPermanent = same))
     }
@@ -202,7 +226,7 @@ class FormViewModel @Inject constructor(
         val field = _uiState.value.scanField ?: return
         onTextChange(field, value.trim())
         _uiState.update {
-            it.copy(scanField = null, errors = it.errors.revalidated(field, it.form), focusField = null)
+            it.copy(scanField = null, errors = it.revalidated(field), focusField = null)
         }
     }
 
@@ -214,31 +238,32 @@ class FormViewModel @Inject constructor(
     fun onFieldBlur(field: Form20Field) {
         _uiState.update { state ->
             if (state.form.outputValue(field) == null && field !in state.errors) state
-            else state.copy(errors = state.errors.revalidated(field, state.form))
+            else state.copy(errors = state.revalidated(field))
         }
     }
 
     /** Moves to the next step if this one is valid. Returns false when errors kept the user here. */
     fun onNext(): Boolean {
         val state = _uiState.value
-        val stepErrors = Form20Validator.validate(state.form).filterKeys { it in state.step.fields }
+        val stepFields = state.layout.fields(state.step)
+        val stepErrors = state.validate().filterKeys { it in stepFields }
         if (stepErrors.isNotEmpty()) {
             _uiState.update {
                 it.copy(
                     errors = it.errors + stepErrors,
-                    focusField = state.step.fields.first { field -> field in stepErrors },
+                    focusField = stepFields.first { field -> field in stepErrors },
                     isEditingSpecs = it.isEditingSpecs || stepErrors.hasSpecError(),
                 )
             }
             return false
         }
-        val next = FormStep.entries[state.step.ordinal + 1]
-        _uiState.update { it.copy(step = next, focusField = firstEntryField(next, it.form)) }
+        val next = state.layout.steps[state.stepIndex + 1]
+        _uiState.update { it.copy(step = next, focusField = firstEntryField(next, it.form, it.layout)) }
         return true
     }
 
     fun onBack() {
-        _uiState.update { it.copy(step = FormStep.entries[it.step.ordinal - 1], focusField = null) }
+        _uiState.update { it.copy(step = it.layout.steps[it.stepIndex - 1], focusField = null) }
     }
 
     fun onEditStep(step: FormStep) {
@@ -278,14 +303,16 @@ class FormViewModel @Inject constructor(
 
     /** Shows every error and jumps to the first one's step and field. False if the form is valid. */
     private fun showFirstError(): Boolean {
-        val errors = Form20Validator.validate(_uiState.value.form)
+        val state = _uiState.value
+        val errors = state.validate()
         if (errors.isEmpty()) return false
-        val step = FormStep.entries.first { step -> step.fields.any { it in errors } }
+        // The first error in the order the form asks for things.
+        val first = state.layout.fields.first { it.field in errors }.field
         _uiState.update {
             it.copy(
-                step = step,
+                step = state.layout.stepOf(first),
                 errors = errors,
-                focusField = step.fields.first { field -> field in errors },
+                focusField = first,
                 isEditingSpecs = it.isEditingSpecs || errors.hasSpecError(),
             )
         }
@@ -351,14 +378,15 @@ class FormViewModel @Inject constructor(
     private fun updateForm(field: Form20Field, change: (Form20) -> Form20) {
         _uiState.update { state ->
             val form = change(state.form)
-            val errors = if (field in state.errors) state.errors.revalidated(field, form) else state.errors
+            val changed = state.copy(form = form)
+            val errors = if (field in state.errors) changed.revalidated(field) else state.errors
             // Fields can stop applying, e.g. cubic capacity once the fuel is electric.
-            state.copy(form = form, errors = errors.filterKeys { form.applies(it) })
+            changed.copy(errors = errors.filterKeys { form.applies(it) })
         }
     }
 
     private fun revalidateShown(field: Form20Field) {
-        _uiState.update { if (field in it.errors) it.copy(errors = it.errors.revalidated(field, it.form)) else it }
+        _uiState.update { if (field in it.errors) it.copy(errors = it.revalidated(field)) else it }
     }
 
     companion object {
@@ -369,27 +397,6 @@ class FormViewModel @Inject constructor(
 // The maker, model and variant, plus the specs that a variant fills in.
 private val VehicleSelectionFields =
     setOf(Form20Field.Maker, Form20Field.Model, Form20Field.Variant) + SpecFields
-
-private val DateFields = setOf(
-    Form20Field.DateOfBirth,
-    Form20Field.MigratedOn,
-    Form20Field.InvoiceDate,
-    Form20Field.InsuranceDate,
-    Form20Field.InsuranceValidFrom,
-    Form20Field.InsuranceValidTo,
-    Form20Field.FeeDate,
-)
-
-// Picked from a fixed list, so there's nothing to type when a step opens.
-private val OptionFields = setOf(
-    Form20Field.RelationType,
-    Form20Field.OwnershipType,
-    Form20Field.VehicleClass,
-    Form20Field.VehicleStatus,
-    Form20Field.BodyType,
-    Form20Field.FuelType,
-    Form20Field.FinanceType,
-)
 
 private fun Map<Form20Field, FieldError>.hasSpecError() = keys.any { it in SpecFields }
 
@@ -415,15 +422,21 @@ private fun VehicleDetails.withCatalogEntry(maker: String, model: String = "", v
 
 private data class SaveSnapshot(val form: Form20, val step: FormStep)
 
-private fun Map<Form20Field, FieldError>.revalidated(field: Form20Field, form: Form20) =
-    when (val error = Form20Validator.validate(form)[field]) {
-        null -> this - field
-        else -> this + (field to error)
+/** The shown errors with [field]'s checked again against the current form. */
+private fun FormUiState.revalidated(field: Form20Field) =
+    when (val error = validate()[field]) {
+        null -> errors - field
+        else -> errors + (field to error)
     }
 
-/** The field to focus when a step opens: its first text field that applies. */
-private fun firstEntryField(step: FormStep, form: Form20): Form20Field? =
-    step.fields.firstOrNull { form.applies(it) && it !in DateFields && it !in OptionFields }
+/**
+ * The field to focus when a step opens: its first typed field that applies. Picked values and
+ * specs, which are read-only until edited, have nothing to type.
+ */
+private fun firstEntryField(step: FormStep, form: Form20, layout: Form20Layout): Form20Field? =
+    layout.fields(step).firstOrNull {
+        form.applies(it) && it !in DateFields && it !in OptionFields && it !in SpecFields
+    }
 
 // Blocks characters a field can never accept, so typos can't happen in the first place.
 private fun String.filtered(field: Form20Field): String = when {
@@ -455,49 +468,4 @@ private fun String.decimalInput(): String {
     val dot = digitsAndDots.indexOf('.')
     return if (dot < 0) digitsAndDots
     else digitsAndDots.substring(0, dot + 1) + digitsAndDots.substring(dot + 1).replace(".", "")
-}
-
-private fun Form20.withText(field: Form20Field, value: String): Form20 {
-    field.addressPart()?.let { (kind, part) -> return withAddress(kind, address(kind).with(part, value)) }
-    return when (field) {
-        Form20Field.FullName -> copy(owner = owner.copy(fullName = value))
-        Form20Field.RelationName -> copy(owner = owner.copy(relationName = value))
-        Form20Field.Age -> copy(owner = owner.copy(age = value))
-        Form20Field.DurationOfStay -> copy(owner = owner.copy(durationOfStay = value))
-        Form20Field.Mobile -> copy(owner = owner.copy(mobile = value))
-        Form20Field.Pan -> copy(owner = owner.copy(pan = value))
-        Form20Field.PlaceOfBirth -> copy(owner = owner.copy(placeOfBirth = value))
-        Form20Field.NomineeName -> copy(owner = owner.copy(nomineeName = value))
-        Form20Field.NomineeRelationship -> copy(owner = owner.copy(nomineeRelationship = value))
-        Form20Field.InvoiceNumber -> copy(purchase = purchase.copy(invoiceNumber = value))
-        Form20Field.VehicleType -> copy(vehicle = vehicle.copy(vehicleType = value))
-        Form20Field.MonthYearOfManufacture -> copy(vehicle = vehicle.copy(monthYearOfManufacture = value))
-        Form20Field.Cylinders -> copy(vehicle = vehicle.copy(cylinders = value))
-        Form20Field.Horsepower -> copy(vehicle = vehicle.copy(horsepower = value))
-        Form20Field.CubicCapacity -> copy(vehicle = vehicle.copy(cubicCapacity = value))
-        Form20Field.MakersClassificationOrWheelbase -> copy(vehicle = vehicle.copy(makersClassificationOrWheelbase = value))
-        Form20Field.ChassisNumber -> copy(vehicle = vehicle.copy(chassisNumber = value))
-        Form20Field.EngineOrMotorNumber -> copy(vehicle = vehicle.copy(engineOrMotorNumber = value))
-        Form20Field.SeatingCapacity -> copy(vehicle = vehicle.copy(seatingCapacity = value))
-        Form20Field.UnladenWeight -> copy(vehicle = vehicle.copy(unladenWeight = value))
-        Form20Field.PreviousRegistration -> copy(vehicle = vehicle.copy(previousRegistration = value))
-        Form20Field.Colour -> copy(vehicle = vehicle.copy(colour = value))
-        Form20Field.InsuranceNumber -> copy(insurance = insurance.copy(certificateOrCoverNoteNumber = value))
-        Form20Field.InsuranceCompany -> copy(insurance = insurance.copy(companyName = value))
-        Form20Field.ExemptionOrderReference -> copy(insurance = insurance.copy(exemptionOrderReference = value))
-        Form20Field.FeePaid -> copy(fee = fee.copy(feePaid = value))
-        Form20Field.FinancierName -> copy(finance = finance.copy(financierName = value))
-        else -> error("$field is picked, not typed")
-    }
-}
-
-private fun Form20.withDate(field: Form20Field, date: LocalDate): Form20 = when (field) {
-    Form20Field.DateOfBirth -> copy(owner = owner.copy(dateOfBirth = date))
-    Form20Field.MigratedOn -> copy(owner = owner.copy(migratedOn = date))
-    Form20Field.InvoiceDate -> copy(purchase = purchase.copy(invoiceDate = date))
-    Form20Field.InsuranceDate -> copy(insurance = insurance.copy(date = date))
-    Form20Field.InsuranceValidFrom -> copy(insurance = insurance.copy(validFrom = date))
-    Form20Field.InsuranceValidTo -> copy(insurance = insurance.copy(validTo = date))
-    Form20Field.FeeDate -> copy(fee = fee.copy(feeDate = date))
-    else -> error("$field is not a date")
 }

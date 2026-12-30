@@ -11,7 +11,7 @@ data class ApplicationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** The [com.theloop.regassist.feature.form.domain.Form20] as JSON; see [Form20Json]. */
     val form: String,
-    /** [com.theloop.regassist.feature.form.domain.FormStep] name, so reordering steps is safe. */
+    /** [com.theloop.regassist.feature.form.domain.FormStep] key, so reordering steps is safe. */
     val step: String,
     /** [com.theloop.regassist.feature.form.domain.ApplicationStatus] name. */
     val status: String,

@@ -39,11 +39,11 @@ class ApplicationRepository internal constructor(
      */
     suspend fun save(id: Long?, form: Form20, step: FormStep): Long {
         val now = clock()
-        if (id != null) return id.also { dao.updateForm(it, Form20Json.encode(form), step.name, now) }
+        if (id != null) return id.also { dao.updateForm(it, Form20Json.encode(form), step.key, now) }
         return dao.create(
             ApplicationEntity(
                 form = Form20Json.encode(form),
-                step = step.name,
+                step = step.key,
                 status = ApplicationStatus.DocumentsPending.name,
                 updatedAt = now,
             ),
@@ -65,7 +65,7 @@ class ApplicationRepository internal constructor(
                 application = ApplicationEntity(
                     id = saved.id,
                     form = Form20Json.encode(saved.form),
-                    step = saved.step.name,
+                    step = saved.step.key,
                     status = saved.status.name,
                     updatedAt = saved.updatedAt,
                 ),
@@ -80,7 +80,8 @@ class ApplicationRepository internal constructor(
 private fun ApplicationWithHistory.toSaved() = SavedApplication(
     id = application.id,
     form = Form20Json.decode(application.form),
-    step = FormStep.entries.firstOrNull { it.name == application.step } ?: FormStep.Owner,
+    // Matched to the config's steps when opened; see Form20Layout.stepFor.
+    step = FormStep(application.step),
     status = application.status.toStatus(),
     history = history.sortedBy { it.changedAt }.map { StatusChange(it.status.toStatus(), it.changedAt) },
     updatedAt = application.updatedAt,

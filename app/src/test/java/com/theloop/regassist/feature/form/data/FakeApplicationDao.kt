@@ -3,6 +3,7 @@ package com.theloop.regassist.feature.form.data
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.OwnerStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -60,9 +61,9 @@ internal class FakeApplicationDao : ApplicationDao() {
 /** A stored application with a blank form unless given, as it was created. */
 internal suspend fun FakeApplicationDao.insertApplication(
     form: Form20 = Form20(),
-    step: FormStep = FormStep.Owner,
+    step: FormStep = OwnerStep,
     status: ApplicationStatus = ApplicationStatus.DocumentsPending,
     updatedAt: Long = 0,
 ): Long = create(
-    ApplicationEntity(form = Form20Json.encode(form), step = step.name, status = status.name, updatedAt = updatedAt),
+    ApplicationEntity(form = Form20Json.encode(form), step = step.key, status = status.name, updatedAt = updatedAt),
 )

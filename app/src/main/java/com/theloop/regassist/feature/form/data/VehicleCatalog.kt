@@ -1,22 +1,12 @@
 package com.theloop.regassist.feature.form.data
 
-import android.content.Context
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.VehicleClass
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.math.BigDecimal
-import javax.inject.Inject
-import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
-/** Two-wheeler makers, their models and variants, with the specs Form 20 asks for. */
+/** Two-wheeler makers, their models and variants, with the specs Form 20 asks for. Part of the config. */
 @Serializable
 data class VehicleCatalog(val makers: List<VehicleMaker>) {
 
@@ -25,10 +15,6 @@ data class VehicleCatalog(val makers: List<VehicleMaker>) {
 
     fun variants(maker: String, model: String): List<VehicleVariant> =
         models(maker).firstOrNull { it.name == model }?.variants.orEmpty()
-
-    companion object {
-        fun parse(json: String): VehicleCatalog = Json.decodeFromString(json)
-    }
 }
 
 @Serializable
@@ -64,27 +50,3 @@ fun VehicleVariant.horsepowerText(): String = horsepowerBhp.formNumber()
 fun VehicleVariant.wheelbaseText(): String = "$wheelbaseMm mm"
 
 private fun Double.formNumber(): String = BigDecimal(toString()).stripTrailingZeros().toPlainString()
-
-/** Loads the bundled catalog on first use and keeps it in memory. */
-@Singleton
-class VehicleCatalogRepository internal constructor(
-    private val ioDispatcher: CoroutineDispatcher,
-    private val readJson: () -> String,
-) {
-
-    @Inject
-    constructor(@ApplicationContext context: Context) : this(Dispatchers.IO, {
-        context.assets.open(ASSET).bufferedReader().use { it.readText() }
-    })
-
-    private val lock = Mutex()
-    private var cached: VehicleCatalog? = null
-
-    suspend fun catalog(): VehicleCatalog = lock.withLock {
-        cached ?: withContext(ioDispatcher) { VehicleCatalog.parse(readJson()) }.also { cached = it }
-    }
-
-    private companion object {
-        const val ASSET = "vehicle_models.json"
-    }
-}

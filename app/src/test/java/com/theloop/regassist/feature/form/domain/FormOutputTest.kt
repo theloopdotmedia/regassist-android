@@ -10,27 +10,18 @@ class FormOutputTest {
     private fun value(form: Form20, field: Form20Field) = form.outputValue(field, TODAY)
 
     @Test
-    fun `Vahan order lists every field exactly once, chassis and engine first`() {
-        assertEquals(Form20Field.entries.toSet(), VahanEntryOrder.toSet())
-        assertEquals(Form20Field.entries.size, VahanEntryOrder.size)
-        assertEquals(listOf(Form20Field.ChassisNumber, Form20Field.EngineOrMotorNumber), VahanEntryOrder.take(2))
+    fun `Vahan order lists every field exactly once, chassis and engine first, then the config's order`() {
+        val order = layout.vahanEntryOrder()
+        assertEquals(Form20Field.entries.toSet(), order.toSet())
+        assertEquals(Form20Field.entries.size, order.size)
+        assertEquals(listOf(Form20Field.ChassisNumber, Form20Field.EngineOrMotorNumber), order.take(2))
+        val rest = layout.fields.map { it.field } - setOf(Form20Field.ChassisNumber, Form20Field.EngineOrMotorNumber)
+        assertEquals(rest, order.drop(2))
     }
 
     @Test
-    fun `fields carry the official item numbers`() {
-        assertEquals("1", Form20Field.FullName.item)
-        assertEquals("4A", Form20Field.OwnershipType.item)
-        assertEquals("5(A)", Form20Field.Mobile.item)
-        assertEquals("9B", Form20Field.NomineeRelationship.item)
-        assertEquals("22", Form20Field.ChassisNumber.item)
-        assertEquals("38", Form20Field.ExemptionOrderReference.item)
-        assertNull(Form20Field.InvoiceNumber.item)
-        assertNull(Form20Field.FinancierName.item)
-    }
-
-    @Test
-    fun `item numbers follow the printed order and skip the ones the app doesn't collect`() {
-        val items = Form20Field.entries.mapNotNull { it.item }.distinct()
+    fun `item order sorts the bundled config's numbers as printed, skipping the ones the app doesn't collect`() {
+        val items = layout.fields.mapNotNull { it.item }.distinct().sortedWith(ItemOrder)
         assertEquals(
             listOf(
                 "1", "2", "3", "4", "4A", "5", "5(A)", "6", "7", "8", "9A", "9B", "12", "13", "14", "15",

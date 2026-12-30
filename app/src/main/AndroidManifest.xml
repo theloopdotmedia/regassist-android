@@ -8,6 +8,8 @@
         android:required="false" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only for downloading updated form and document rules. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".RegAssistApp"

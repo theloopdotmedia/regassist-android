@@ -1,6 +1,17 @@
 package com.theloop.regassist.feature.form.domain
 
+import com.theloop.regassist.core.config.bundledConfig
 import java.time.LocalDate
+
+/** The bundled config's form layout, and the fields it marks required. */
+internal val layout: Form20Layout get() = bundledConfig.form20
+internal val REQUIRED: Set<Form20Field> get() = layout.requiredFields
+
+// The bundled config's steps.
+internal val OwnerStep = FormStep("owner")
+internal val AddressStep = FormStep("address")
+internal val VehicleStep = FormStep("vehicle")
+internal val FinanceInsuranceStep = FormStep("financeInsurance")
 
 /** The day validation runs on in tests, so "not in the future" rules are deterministic. */
 internal val TODAY: LocalDate = LocalDate.of(2026, 12, 30)

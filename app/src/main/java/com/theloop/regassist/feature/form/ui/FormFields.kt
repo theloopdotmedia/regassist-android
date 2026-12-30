@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -27,11 +26,13 @@ import com.theloop.regassist.core.ui.toDisplayString
 import com.theloop.regassist.feature.form.domain.AddressKind
 import com.theloop.regassist.feature.form.domain.AddressPart
 import com.theloop.regassist.feature.form.domain.BodyType
+import com.theloop.regassist.feature.form.domain.DateFields
 import com.theloop.regassist.feature.form.domain.FieldError
+import com.theloop.regassist.feature.form.domain.FieldSpec
 import com.theloop.regassist.feature.form.domain.FinanceType
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
-import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FormSwitch
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.OwnershipType
 import com.theloop.regassist.feature.form.domain.RelationType
@@ -39,6 +40,7 @@ import com.theloop.regassist.feature.form.domain.VehicleClass
 import com.theloop.regassist.feature.form.domain.VehicleStatus
 import com.theloop.regassist.feature.form.domain.addressPart
 import com.theloop.regassist.feature.form.domain.applies
+import com.theloop.regassist.feature.form.domain.date
 import com.theloop.regassist.feature.form.domain.outputValue
 import java.time.LocalDate
 
@@ -89,7 +91,7 @@ internal val TextKeyboard = KeyboardOptions(capitalization = KeyboardCapitalizat
 
 @Composable
 internal fun FormTextField(
-    field: Form20Field,
+    spec: FieldSpec,
     value: String,
     context: FormFieldContext,
     keyboardOptions: KeyboardOptions,
@@ -98,10 +100,11 @@ internal fun FormTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     onScanClick: (() -> Unit)? = null,
 ) {
+    val field = spec.field
     AppTextField(
         value = value,
         onValueChange = { context.onTextChange(field, it) },
-        label = stringResource(field.label),
+        label = spec.fieldLabel(),
         modifier = context.fieldModifier(field),
         helperText = helperText?.let { stringResource(it) },
         error = context.errorText(field),
@@ -114,14 +117,15 @@ internal fun FormTextField(
 
 @Composable
 internal fun FormDateField(
-    field: Form20Field,
+    spec: FieldSpec,
     value: LocalDate?,
     context: FormFieldContext,
 ) {
+    val field = spec.field
     AppDateField(
         value = value,
         onValueChange = { context.onDateChange(field, it) },
-        label = stringResource(field.label),
+        label = spec.fieldLabel(),
         modifier = context.fieldModifier(field),
         error = context.errorText(field),
     )
@@ -129,7 +133,7 @@ internal fun FormDateField(
 
 @Composable
 internal fun <T> FormSearchableDropdown(
-    field: Form20Field,
+    spec: FieldSpec,
     options: List<T>,
     selected: T?,
     optionLabel: (T) -> String,
@@ -137,8 +141,9 @@ internal fun <T> FormSearchableDropdown(
     context: FormFieldContext,
     enabled: Boolean = true,
 ) {
+    val field = spec.field
     AppSearchableDropdown(
-        label = stringResource(field.label),
+        label = spec.fieldLabel(),
         options = options,
         selected = selected,
         onSelect = onSelect,
@@ -151,17 +156,18 @@ internal fun <T> FormSearchableDropdown(
 
 @Composable
 internal fun <T> FormDropdown(
-    field: Form20Field,
+    spec: FieldSpec,
     options: List<T>,
     selected: T?,
     optionLabel: (T) -> Int,
     onSelect: (T) -> Unit,
     context: FormFieldContext,
 ) {
+    val field = spec.field
     // Resolved here because AppDropdown's optionLabel isn't composable.
     val labels = options.associateWith { stringResource(optionLabel(it)) }
     AppDropdown(
-        label = stringResource(field.label),
+        label = spec.fieldLabel(),
         options = options,
         selected = selected,
         onSelect = onSelect,
@@ -197,25 +203,19 @@ internal fun Form20.displayValue(field: Form20Field): String {
         Form20Field.FuelType -> vehicle.fuelType?.let { stringResource(it.label) }
         Form20Field.BodyType -> vehicle.bodyType?.let { stringResource(it.label) }
         Form20Field.FinanceType -> stringResource(finance.type.label)
-        Form20Field.DateOfBirth -> owner.dateOfBirth?.toDisplayString()
-        Form20Field.MigratedOn -> owner.migratedOn?.toDisplayString()
-        Form20Field.InvoiceDate -> purchase.invoiceDate?.toDisplayString()
-        Form20Field.InsuranceDate -> insurance.date?.toDisplayString()
-        Form20Field.InsuranceValidFrom -> insurance.validFrom?.toDisplayString()
-        Form20Field.InsuranceValidTo -> insurance.validTo?.toDisplayString()
-        Form20Field.FeeDate -> fee.feeDate?.toDisplayString()
+        in DateFields -> date(field)?.toDisplayString()
         else -> outputValue(field)
     } ?: stringResource(R.string.not_entered)
 }
 
-private val NameFields = setOf(
+internal val NameFields = setOf(
     Form20Field.FullName,
     Form20Field.RelationName,
     Form20Field.NomineeName,
     Form20Field.NomineeRelationship,
 )
 
-private val DecimalFields = setOf(Form20Field.CubicCapacity, Form20Field.Horsepower, Form20Field.FeePaid)
+internal val DecimalFields = setOf(Form20Field.CubicCapacity, Form20Field.Horsepower, Form20Field.FeePaid)
 
 @StringRes
 internal fun errorMessage(field: Form20Field, error: FieldError): Int = when (error) {
@@ -240,13 +240,32 @@ internal fun errorMessage(field: Form20Field, error: FieldError): Int = when (er
     FieldError.NotAfterStart -> R.string.error_not_after_start
 }
 
-/** [label], also naming the address for address parts, for lists that mix several addresses. */
-internal fun Form20Field.fullLabel(getString: (Int) -> String): String =
-    addressPart()?.let { (kind, part) -> getString(R.string.address_part_label).format(getString(kind.label), getString(part.label)) }
-        ?: getString(label)
-
+/** The label for entering [FieldSpec]'s value: compact item number first, marked when optional. */
 @Composable
-internal fun Form20Field.fullLabel(): String = fullLabel(LocalResources.current::getString)
+internal fun FieldSpec.fieldLabel(): String {
+    val text = if (required) label else stringResource(R.string.optional_label, label)
+    return item?.let { stringResource(R.string.numbered_label, it, text) } ?: text
+}
+
+/** The label for showing [FieldSpec]'s value, e.g. "Item 22 · Chassis number (VIN)". */
+@Composable
+internal fun FieldSpec.caption(): String = item?.let { stringResource(R.string.item_label, it, label) } ?: label
+
+@get:StringRes
+internal val FormSwitch.label: Int
+    get() = when (this) {
+        FormSwitch.TemporarySameAsPermanent -> R.string.label_same_as_permanent
+        FormSwitch.BornOutsideIndia -> R.string.label_born_outside_india
+        FormSwitch.InsuranceExempted -> R.string.label_insurance_exempted
+    }
+
+@get:StringRes
+internal val FormSwitch.description: Int
+    get() = when (this) {
+        FormSwitch.TemporarySameAsPermanent -> R.string.description_same_as_permanent
+        FormSwitch.BornOutsideIndia -> R.string.description_born_outside_india
+        FormSwitch.InsuranceExempted -> R.string.description_insurance_exempted
+    }
 
 @get:StringRes
 internal val AddressKind.label: Int
@@ -334,67 +353,4 @@ internal val BodyType.label: Int
         BodyType.Motorcycle -> R.string.body_motorcycle
         BodyType.Scooter -> R.string.body_scooter
         BodyType.Moped -> R.string.body_moped
-    }
-
-@get:StringRes
-internal val Form20Field.label: Int
-    get() {
-        addressPart()?.let { (_, part) -> return part.label }
-        return when (this) {
-            Form20Field.FullName -> R.string.label_full_name
-            Form20Field.RelationType -> R.string.label_relation_type
-            Form20Field.RelationName -> R.string.label_relation_name
-            Form20Field.DateOfBirth -> R.string.label_date_of_birth
-            Form20Field.Age -> R.string.label_age
-            Form20Field.OwnershipType -> R.string.label_ownership_type
-            Form20Field.DurationOfStay -> R.string.label_duration_of_stay
-            Form20Field.Mobile -> R.string.label_mobile
-            Form20Field.Pan -> R.string.label_pan
-            Form20Field.PlaceOfBirth -> R.string.label_place_of_birth
-            Form20Field.MigratedOn -> R.string.label_migrated_on
-            Form20Field.NomineeName -> R.string.label_nominee_name
-            Form20Field.NomineeRelationship -> R.string.label_nominee_relationship
-            Form20Field.InvoiceNumber -> R.string.label_invoice_number
-            Form20Field.InvoiceDate -> R.string.label_invoice_date
-            Form20Field.VehicleClass -> R.string.label_vehicle_class
-            Form20Field.VehicleStatus -> R.string.label_vehicle_status
-            Form20Field.BodyType -> R.string.label_body_type
-            Form20Field.VehicleType -> R.string.label_vehicle_type
-            Form20Field.Maker -> R.string.label_maker
-            Form20Field.Model -> R.string.label_model
-            Form20Field.Variant -> R.string.label_variant
-            Form20Field.MonthYearOfManufacture -> R.string.label_month_year
-            Form20Field.Cylinders -> R.string.label_cylinders
-            Form20Field.Horsepower -> R.string.label_horsepower
-            Form20Field.CubicCapacity -> R.string.label_cubic_capacity
-            Form20Field.MakersClassificationOrWheelbase -> R.string.label_wheelbase
-            Form20Field.ChassisNumber -> R.string.label_chassis
-            Form20Field.EngineOrMotorNumber -> R.string.label_engine
-            Form20Field.SeatingCapacity -> R.string.label_seating_capacity
-            Form20Field.FuelType -> R.string.label_fuel_type
-            Form20Field.UnladenWeight -> R.string.label_unladen_weight
-            Form20Field.PreviousRegistration -> R.string.label_previous_registration
-            Form20Field.Colour -> R.string.label_colour
-            Form20Field.InsuranceNumber -> R.string.label_insurance_number
-            Form20Field.InsuranceDate -> R.string.label_insurance_date
-            Form20Field.InsuranceCompany -> R.string.label_insurance_company
-            Form20Field.InsuranceValidFrom -> R.string.label_valid_from
-            Form20Field.InsuranceValidTo -> R.string.label_valid_to
-            Form20Field.ExemptionOrderReference -> R.string.label_exemption_order
-            Form20Field.FeePaid -> R.string.label_fee_paid
-            Form20Field.FeeDate -> R.string.label_fee_date
-            Form20Field.FinanceType -> R.string.label_finance_type
-            Form20Field.FinancierName -> R.string.label_financier
-            else -> error("$this is an address part")
-        }
-    }
-
-@get:StringRes
-internal val FormStep.label: Int
-    get() = when (this) {
-        FormStep.Owner -> R.string.step_owner
-        FormStep.Address -> R.string.step_address
-        FormStep.Vehicle -> R.string.step_vehicle
-        FormStep.FinanceInsurance -> R.string.step_finance_insurance
-        FormStep.Review -> R.string.step_review
     }

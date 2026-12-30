@@ -1,10 +1,8 @@
 package com.theloop.regassist.feature.form.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,15 +23,22 @@ import com.theloop.regassist.core.ui.SectionCard
 import com.theloop.regassist.core.ui.StatusChip
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
+import com.theloop.regassist.feature.form.domain.DEALER_ITEM
 import com.theloop.regassist.feature.form.domain.Form20
+import com.theloop.regassist.feature.form.domain.Form20Layout
 import com.theloop.regassist.feature.form.domain.Form20Validator
+import com.theloop.regassist.feature.form.domain.FormSection
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FormSwitch
+import com.theloop.regassist.feature.form.domain.ItemOrder
 import com.theloop.regassist.feature.form.domain.applies
+import com.theloop.regassist.feature.form.domain.isOn
 import com.theloop.regassist.feature.settings.domain.DealerProfile
 import com.theloop.regassist.feature.settings.domain.errors
 
 @Composable
 internal fun ReviewStep(
+    layout: Form20Layout,
     form: Form20,
     status: ApplicationStatus,
     dealer: DealerProfile,
@@ -45,25 +50,18 @@ internal fun ReviewStep(
     onSharePdf: () -> Unit,
     onVahanCopy: () -> Unit,
 ) {
-    val errorCount = Form20Validator.validate(form).size
+    val errorCount = Form20Validator.validate(form, layout.requiredFields).size
     val dealerReady = dealer.errors().isEmpty()
+    // Item 10 goes before the first section with a later item, as on the printed form.
+    val dealerBefore = layout.sections.firstOrNull { section ->
+        section.fields.any { spec -> spec.item?.let { ItemOrder.compare(it, DEALER_ITEM) > 0 } == true }
+    }
     ReviewStatus(status, errorCount, onFixErrors, onStatusChange)
-    ReviewSection(R.string.section_owner, FormStep.Owner, form, onEdit)
-    ReviewSection(R.string.step_address, FormStep.Address, form, onEdit) {
-        if (form.owner.temporarySameAsPermanent) {
-            LabeledValue(
-                label = stringResource(R.string.section_temporary_address),
-                value = stringResource(R.string.label_same_as_permanent),
-            )
-        }
+    layout.sections.forEach { section ->
+        if (section == dealerBefore) DealerSection(dealer, dealerReady, onOpenSettings)
+        ReviewSection(section, form, onEdit)
     }
-    DealerSection(dealer, dealerReady, onOpenSettings)
-    ReviewSection(R.string.section_vehicle, FormStep.Vehicle, form, onEdit)
-    ReviewSection(R.string.step_finance_insurance, FormStep.FinanceInsurance, form, onEdit) {
-        if (form.insurance.exempted) {
-            LabeledValue(label = stringResource(R.string.label_insurance_exempted), value = stringResource(R.string.yes))
-        }
-    }
+    if (dealerBefore == null) DealerSection(dealer, dealerReady, onOpenSettings)
     // Outputs are only for forms that would pass at the RTO.
     val outputsEnabled = errorCount == 0 && dealerReady
     SectionCard(title = stringResource(R.string.section_outputs)) {
@@ -150,19 +148,19 @@ private fun DealerSection(dealer: DealerProfile, isReady: Boolean, onOpenSetting
     }
 }
 
-/** The step's fields that apply, each showing exactly what will be saved, then any [extra] rows. */
+/** The section's answers and the fields that apply, each showing exactly what will be saved. */
 @Composable
-private fun ReviewSection(
-    @StringRes title: Int,
-    step: FormStep,
-    form: Form20,
-    onEdit: (FormStep) -> Unit,
-    extra: @Composable ColumnScope.() -> Unit = {},
-) {
-    SectionCard(title = stringResource(title), onEdit = { onEdit(step) }) {
-        step.fields.filter { form.applies(it) }.forEach { field ->
-            LabeledValue(label = field.fullLabel(), value = form.displayValue(field))
+private fun ReviewSection(section: FormSection, form: Form20, onEdit: (FormStep) -> Unit) {
+    val fields = section.fields.map { it.field }
+    SectionCard(title = section.label, onEdit = { onEdit(FormStep(section.key)) }) {
+        section.fields.forEach { spec ->
+            FormSwitch.before(spec.field, fields)?.let { switch ->
+                LabeledValue(
+                    label = stringResource(switch.label),
+                    value = stringResource(if (form.isOn(switch)) R.string.yes else R.string.no),
+                )
+            }
+            if (form.applies(spec.field)) LabeledValue(label = spec.caption(), value = form.displayValue(spec.field))
         }
-        extra()
     }
 }

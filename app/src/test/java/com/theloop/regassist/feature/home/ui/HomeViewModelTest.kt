@@ -5,8 +5,8 @@ import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.FakeApplicationDao
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
+import com.theloop.regassist.feature.form.domain.OwnerStep
 import com.theloop.regassist.feature.form.domain.validForm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -64,7 +64,7 @@ class HomeViewModelTest {
             owner = OwnerDetails(fullName = name, mobile = mobile),
             vehicle = validForm.vehicle.copy(chassisNumber = chassis),
         )
-        val id = repository.save(null, form, FormStep.Owner)
+        val id = repository.save(null, form, OwnerStep)
         repository.setStatus(id, status)
     }
 

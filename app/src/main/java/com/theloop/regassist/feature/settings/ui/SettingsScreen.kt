@@ -18,20 +18,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.theloop.regassist.BuildConfig
 import com.theloop.regassist.R
+import com.theloop.regassist.core.config.RefreshResult
 import com.theloop.regassist.core.ui.AppTextField
 import com.theloop.regassist.core.ui.CloseTopBar
+import com.theloop.regassist.core.ui.LabeledValue
 import com.theloop.regassist.core.ui.PreviewSurface
 import com.theloop.regassist.core.ui.PrimaryButton
+import com.theloop.regassist.core.ui.SecondaryButton
 import com.theloop.regassist.core.ui.SectionCard
 import com.theloop.regassist.core.ui.ThemePreviews
+import com.theloop.regassist.core.ui.toDisplayString
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.Address
 import com.theloop.regassist.feature.form.domain.AddressPart
@@ -39,8 +46,13 @@ import com.theloop.regassist.feature.form.domain.FieldError
 import com.theloop.regassist.feature.form.ui.label
 import com.theloop.regassist.feature.settings.domain.DealerField
 import com.theloop.regassist.feature.settings.domain.DealerProfile
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
-/** The dealership printed as item 10 on every Form 20, entered once here. */
+/** The dealership printed as item 10 on every Form 20, entered once here, and the form rules in use. */
 @Composable
 fun SettingsScreen(onClose: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -48,7 +60,7 @@ fun SettingsScreen(onClose: () -> Unit, viewModel: SettingsViewModel = hiltViewM
         if (state.isClosed) onClose()
     }
     if (state.isLoading) return
-    SettingsContent(state, onClose, viewModel::onChange, viewModel::onSave)
+    SettingsContent(state, onClose, viewModel::onChange, viewModel::onSave, viewModel::onCheckForUpdates)
 }
 
 @Composable
@@ -57,6 +69,7 @@ private fun SettingsContent(
     onClose: () -> Unit,
     onChange: (DealerField, String) -> Unit,
     onSave: () -> Unit,
+    onCheckForUpdates: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -96,9 +109,51 @@ private fun SettingsContent(
             SectionCard(title = stringResource(R.string.section_dealer)) {
                 DealerField.entries.forEach { field -> DealerTextField(field, state, onChange) }
             }
+            FormRulesSection(state, onCheckForUpdates)
+            SectionCard(title = stringResource(R.string.section_about), modifier = Modifier.padding(bottom = Spacing.md)) {
+                LabeledValue(label = stringResource(R.string.label_app_version), value = BuildConfig.VERSION_NAME)
+            }
         }
     }
 }
+
+/** Which version of the form and document rules is in use, with a way to fetch a newer one. */
+@Composable
+private fun FormRulesSection(state: SettingsUiState, onCheckForUpdates: () -> Unit) {
+    SectionCard(title = stringResource(R.string.section_form_rules)) {
+        LabeledValue(label = stringResource(R.string.label_rules_version), value = state.configVersion)
+        state.configPublishedAt?.let {
+            LabeledValue(label = stringResource(R.string.label_rules_published), value = it.toDisplayString())
+        }
+        LabeledValue(
+            label = stringResource(R.string.label_rules_checked),
+            value = state.configCheckedAt?.let(::checkedAtText) ?: stringResource(R.string.rules_never_checked),
+        )
+        state.updateResult?.let { result ->
+            Text(
+                text = when (result) {
+                    RefreshResult.Updated -> stringResource(R.string.rules_updated, state.configVersion)
+                    RefreshResult.UpToDate -> stringResource(R.string.rules_up_to_date)
+                    RefreshResult.Failed -> stringResource(R.string.rules_check_failed)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (result == RefreshResult.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                // Read out when it appears, since it answers the button.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        SecondaryButton(
+            text = stringResource(R.string.action_check_for_updates),
+            onClick = onCheckForUpdates,
+            modifier = Modifier.fillMaxWidth(),
+            loading = state.isCheckingForUpdates,
+        )
+    }
+}
+
+private fun checkedAtText(epochMillis: Long): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
 @Composable
 private fun DealerTextField(field: DealerField, state: SettingsUiState, onChange: (DealerField, String) -> Unit) {
@@ -130,10 +185,14 @@ private fun SettingsPreview() {
                 profile = DealerProfile(name = "Sai Motors", address = Address(line1 = "12 MG Road", city = "Pune")),
                 errors = mapOf(DealerField.PinCode to FieldError.Required),
                 isLoading = false,
+                configVersion = "2027.01.1",
+                configPublishedAt = LocalDate.of(2027, 1, 5),
+                updateResult = RefreshResult.UpToDate,
             ),
             onClose = {},
             onChange = { _, _ -> },
             onSave = {},
+            onCheckForUpdates = {},
         )
     }
 }

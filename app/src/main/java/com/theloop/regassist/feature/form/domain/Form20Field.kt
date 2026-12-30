@@ -1,77 +1,115 @@
 package com.theloop.regassist.feature.form.domain
 
 /**
- * Every value the app collects for Form 20, declared in the form's printed order. [item] is the
- * official item number, or null for values the form doesn't number (model, variant, invoice and
- * the financier note), so outputs can print it beside the value.
+ * Every value the app collects for Form 20. Item numbers, labels, order and whether each is
+ * required come from the config (see [Form20Layout]), which names fields by [key].
  */
-enum class Form20Field(val item: String?) {
-    FullName("1"),
-    RelationType("1"),
-    RelationName("1"),
-    DateOfBirth("2"),
-    Age("2"),
-    PermanentLine1("3"),
-    PermanentLine2("3"),
-    PermanentCity("3"),
-    PermanentDistrict("3"),
-    PermanentState("3"),
-    PermanentPinCode("3"),
-    TemporaryLine1("4"),
-    TemporaryLine2("4"),
-    TemporaryCity("4"),
-    TemporaryDistrict("4"),
-    TemporaryState("4"),
-    TemporaryPinCode("4"),
-    OwnershipType("4A"),
-    DurationOfStay("5"),
-    Mobile("5(A)"),
-    Pan("6"),
-    PlaceOfBirth("7"),
-    MigratedOn("8"),
-    NomineeName("9A"),
-    NomineeRelationship("9B"),
-    // Item 10, the dealer, comes from the dealer profile: see DEALER_ITEM.
-    InvoiceNumber(null),
-    InvoiceDate(null),
-    VehicleClass("12"),
-    VehicleStatus("13"),
-    BodyType("14"),
-    VehicleType("15"),
-    Maker("16"),
-    Model(null),
-    Variant(null),
-    MonthYearOfManufacture("17"),
-    Cylinders("18"),
-    Horsepower("19"),
-    CubicCapacity("20"),
-    MakersClassificationOrWheelbase("21"),
-    ChassisNumber("22"),
-    EngineOrMotorNumber("23"),
-    SeatingCapacity("24"),
-    FuelType("25"),
-    UnladenWeight("26"),
-    PreviousRegistration("27"),
-    Colour("28"),
-    InsuranceNumber("37"),
-    InsuranceDate("37"),
-    InsuranceCompany("37"),
-    InsuranceValidFrom("37"),
-    InsuranceValidTo("37"),
-    ExemptionOrderReference("38"),
-    FeePaid("39"),
-    FeeDate("39"),
-    FinanceType(null),
-    FinancierName(null),
-    FinancierLine1(null),
-    FinancierLine2(null),
-    FinancierCity(null),
-    FinancierDistrict(null),
-    FinancierState(null),
-    FinancierPinCode(null),
+enum class Form20Field {
+    FullName,
+    RelationType,
+    RelationName,
+    DateOfBirth,
+    Age,
+    PermanentLine1,
+    PermanentLine2,
+    PermanentCity,
+    PermanentDistrict,
+    PermanentState,
+    PermanentPinCode,
+    TemporaryLine1,
+    TemporaryLine2,
+    TemporaryCity,
+    TemporaryDistrict,
+    TemporaryState,
+    TemporaryPinCode,
+    OwnershipType,
+    DurationOfStay,
+    Mobile,
+    Pan,
+    PlaceOfBirth,
+    MigratedOn,
+    NomineeName,
+    NomineeRelationship,
+    InvoiceNumber,
+    InvoiceDate,
+    VehicleClass,
+    VehicleStatus,
+    BodyType,
+    VehicleType,
+    Maker,
+    Model,
+    Variant,
+    MonthYearOfManufacture,
+    Cylinders,
+    Horsepower,
+    CubicCapacity,
+    MakersClassificationOrWheelbase,
+    ChassisNumber,
+    EngineOrMotorNumber,
+    SeatingCapacity,
+    FuelType,
+    UnladenWeight,
+    PreviousRegistration,
+    Colour,
+    InsuranceNumber,
+    InsuranceDate,
+    InsuranceCompany,
+    InsuranceValidFrom,
+    InsuranceValidTo,
+    ExemptionOrderReference,
+    FeePaid,
+    FeeDate,
+    FinanceType,
+    FinancierName,
+    FinancierLine1,
+    FinancierLine2,
+    FinancierCity,
+    FinancierDistrict,
+    FinancierState,
+    FinancierPinCode,
+    ;
+
+    /** The field's name in the config: FullName is "fullName". */
+    val key: String = name.replaceFirstChar(Char::lowercaseChar)
 }
 
-/** Item 10: the dealer's name and address, printed from the dealer profile. */
+/** Fields picked from a date picker. */
+val DateFields: Set<Form20Field> = setOf(
+    Form20Field.DateOfBirth,
+    Form20Field.MigratedOn,
+    Form20Field.InvoiceDate,
+    Form20Field.InsuranceDate,
+    Form20Field.InsuranceValidFrom,
+    Form20Field.InsuranceValidTo,
+    Form20Field.FeeDate,
+)
+
+/** Fields picked from a fixed list of options. */
+val OptionFields: Set<Form20Field> = setOf(
+    Form20Field.RelationType,
+    Form20Field.OwnershipType,
+    Form20Field.VehicleClass,
+    Form20Field.VehicleStatus,
+    Form20Field.BodyType,
+    Form20Field.FuelType,
+    Form20Field.FinanceType,
+)
+
+/** The vehicle's specs, which picking a catalog variant fills in. */
+val SpecFields: List<Form20Field> = listOf(
+    Form20Field.VehicleClass,
+    Form20Field.BodyType,
+    Form20Field.VehicleType,
+    Form20Field.FuelType,
+    Form20Field.Cylinders,
+    Form20Field.Horsepower,
+    Form20Field.CubicCapacity,
+    Form20Field.MakersClassificationOrWheelbase,
+    Form20Field.SeatingCapacity,
+    Form20Field.UnladenWeight,
+)
+
+/** Item 10: the dealer's name and address, printed from the dealer profile rather than a field. */
 const val DEALER_ITEM = "10"
 
 /** The three addresses on the form, each with the field for every part. */

@@ -2,11 +2,10 @@ package com.theloop.regassist.feature.form.ui
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import com.theloop.regassist.core.config.bundledConfig
+import com.theloop.regassist.core.config.testConfigRepository
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 import com.theloop.regassist.feature.form.data.FakeApplicationDao
-import com.theloop.regassist.feature.form.data.VehicleCatalog
-import com.theloop.regassist.feature.form.data.VehicleCatalogRepository
-import com.theloop.regassist.feature.form.data.bundledCatalogJson
 import com.theloop.regassist.feature.form.data.insertApplication
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
 import com.theloop.regassist.feature.form.domain.BodyType
@@ -20,6 +19,10 @@ import com.theloop.regassist.feature.form.domain.OwnerDetails
 import com.theloop.regassist.feature.form.domain.RelationType
 import com.theloop.regassist.feature.form.domain.VehicleClass
 import com.theloop.regassist.feature.form.domain.VehicleStatus
+import com.theloop.regassist.feature.form.domain.AddressStep
+import com.theloop.regassist.feature.form.domain.FinanceInsuranceStep
+import com.theloop.regassist.feature.form.domain.OwnerStep
+import com.theloop.regassist.feature.form.domain.VehicleStep
 import com.theloop.regassist.feature.form.domain.validAddress
 import com.theloop.regassist.feature.form.domain.validForm
 import com.theloop.regassist.feature.settings.FakeDealerProfileDao
@@ -58,7 +61,7 @@ class FormViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private val catalog = VehicleCatalog.parse(bundledCatalogJson())
+    private val catalog = bundledConfig.catalog
 
     // The view model validates against the real clock, so dates are relative to it.
     private val today = LocalDate.now()
@@ -68,7 +71,7 @@ class FormViewModelTest {
         FormViewModel(
             SavedStateHandle(formId?.let { mapOf(FormRoute.FORM_ID to it) } ?: emptyMap()),
             ApplicationRepository(dao),
-            VehicleCatalogRepository(dispatcher) { bundledCatalogJson() },
+            testConfigRepository(),
             DealerProfileRepository(dealerDao),
             appScope = this,
         ).also { advanceUntilIdle() }
@@ -135,7 +138,7 @@ class FormViewModelTest {
         val vm = viewModel()
         assertFalse(vm.state.isLoading)
         assertEquals(Form20(), vm.state.form)
-        assertEquals(FormStep.Owner, vm.state.step)
+        assertEquals(OwnerStep, vm.state.step)
         assertEquals(ApplicationStatus.DocumentsPending, vm.state.status)
         assertEquals(Form20Field.FullName, vm.state.focusField)
     }
@@ -145,14 +148,14 @@ class FormViewModelTest {
         dao.insertApplication(Form20(owner = OwnerDetails(fullName = "Other")))
         val id = dao.insertApplication(
             Form20(owner = OwnerDetails(fullName = "Ravi")),
-            step = FormStep.Vehicle,
+            step = VehicleStep,
             status = ApplicationStatus.InReview,
         )
 
         val vm = viewModel(id)
 
         assertEquals("Ravi", vm.state.form.owner.fullName)
-        assertEquals(FormStep.Vehicle, vm.state.step)
+        assertEquals(VehicleStep, vm.state.step)
         assertEquals(ApplicationStatus.InReview, vm.state.status)
         assertNull(vm.state.focusField)
     }
@@ -187,7 +190,7 @@ class FormViewModelTest {
 
         assertFalse(vm.onNext())
 
-        assertEquals(FormStep.Owner, vm.state.step)
+        assertEquals(OwnerStep, vm.state.step)
         assertEquals(
             setOf(
                 Form20Field.RelationType,
@@ -208,7 +211,7 @@ class FormViewModelTest {
 
         assertTrue(vm.onNext())
 
-        assertEquals(FormStep.Address, vm.state.step)
+        assertEquals(AddressStep, vm.state.step)
         assertTrue(vm.state.errors.isEmpty())
         assertEquals(Form20Field.PermanentLine1, vm.state.focusField)
     }
@@ -218,7 +221,7 @@ class FormViewModelTest {
         val vm = viewModel()
         vm.fillOwner()
         vm.fillAddress()
-        vm.onEditStep(FormStep.Address)
+        vm.onEditStep(AddressStep)
 
         vm.onNext()
 
@@ -229,13 +232,13 @@ class FormViewModelTest {
     fun `finance step focuses the financier only when financed`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.fillAll()
-        vm.onEditStep(FormStep.Vehicle)
+        vm.onEditStep(VehicleStep)
 
         vm.onNext()
         assertEquals(Form20Field.InsuranceNumber, vm.state.focusField)
 
         vm.onFinanceTypeChange(FinanceType.Hypothecation)
-        vm.onEditStep(FormStep.Vehicle)
+        vm.onEditStep(VehicleStep)
         vm.onNext()
         assertEquals(Form20Field.FinancierName, vm.state.focusField)
     }
@@ -248,7 +251,7 @@ class FormViewModelTest {
 
         vm.onBack()
 
-        assertEquals(FormStep.Owner, vm.state.step)
+        assertEquals(OwnerStep, vm.state.step)
     }
 
     // Blur and live validation
@@ -295,7 +298,7 @@ class FormViewModelTest {
         val vm = viewModel()
         vm.onFinanceTypeChange(FinanceType.HirePurchaseOrLease)
         assertEquals(Form20Field.FinancierName, vm.state.focusField)
-        vm.onEditStep(FormStep.FinanceInsurance)
+        vm.onEditStep(FinanceInsuranceStep)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.FinancierName])
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.FinancierPinCode])
@@ -336,7 +339,7 @@ class FormViewModelTest {
     @Test
     fun `an insurance exemption swaps the insurance details for the order`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onEditStep(FormStep.FinanceInsurance)
+        vm.onEditStep(FinanceInsuranceStep)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.InsuranceNumber])
 
@@ -490,7 +493,7 @@ class FormViewModelTest {
     @Test
     fun `picking a vehicle clears its shown errors`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onEditStep(FormStep.Vehicle)
+        vm.onEditStep(VehicleStep)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.Maker])
 
@@ -539,7 +542,7 @@ class FormViewModelTest {
     fun `an invalid spec on next opens the specs for editing`() = runTest(dispatcher) {
         val id = dao.insertApplication(
             validForm.copy(vehicle = validForm.vehicle.copy(seatingCapacity = "0")),
-            step = FormStep.Vehicle,
+            step = VehicleStep,
         )
         val vm = viewModel(id)
         assertFalse(vm.state.isEditingSpecs)
@@ -557,7 +560,7 @@ class FormViewModelTest {
         vm.onEditSpecs()
         vm.onTextChange(Form20Field.CubicCapacity, "")
         vm.onTextChange(Form20Field.Cylinders, "")
-        vm.onEditStep(FormStep.Vehicle)
+        vm.onEditStep(VehicleStep)
         vm.onNext()
         assertEquals(FieldError.Required, vm.state.errors[Form20Field.CubicCapacity])
 
@@ -741,7 +744,7 @@ class FormViewModelTest {
         advanceUntilIdle()
 
         assertEquals("Ravi Kumar", dao.form.owner.fullName)
-        assertEquals(FormStep.Address.name, dao.rows.single().step)
+        assertEquals(AddressStep.key, dao.rows.single().step)
     }
 
     @Test
@@ -777,7 +780,7 @@ class FormViewModelTest {
 
         assertFalse(vm.onSubmit())
 
-        assertEquals(FormStep.Vehicle, vm.state.step)
+        assertEquals(VehicleStep, vm.state.step)
         assertEquals(Form20Field.EngineOrMotorNumber, vm.state.focusField)
     }
 
@@ -790,7 +793,7 @@ class FormViewModelTest {
 
         vm.onFixErrors()
 
-        assertEquals(FormStep.Address, vm.state.step)
+        assertEquals(AddressStep, vm.state.step)
         assertEquals(Form20Field.PermanentPinCode, vm.state.focusField)
         assertEquals(FieldError.InvalidFormat, vm.state.errors[Form20Field.PermanentPinCode])
     }
@@ -827,7 +830,7 @@ class FormViewModelTest {
         val row = dao.rows.single()
         assertEquals(ApplicationStatus.SubmittedToRto.name, row.status)
         assertEquals("Ravi Kumar", dao.form.owner.fullName)
-        assertEquals(FormStep.Review.name, row.step)
+        assertEquals(FormStep.Review.key, row.step)
         assertEquals(
             listOf(ApplicationStatus.DocumentsPending.name, ApplicationStatus.SubmittedToRto.name),
             dao.history.map { it.status },

@@ -1,22 +1,18 @@
 package com.theloop.regassist.feature.form.data
 
+import com.theloop.regassist.core.config.bundledConfig
 import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.VehicleClass
-import java.io.File
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Checks the bundled catalog, so a bad edit to the JSON fails the build. */
+/** Checks the bundled config's catalog, so a bad edit to the JSON fails the build. */
 class VehicleCatalogTest {
 
-    private val catalog = VehicleCatalog.parse(bundledCatalogJson())
+    private val catalog = bundledConfig.catalog
 
     private val variants = catalog.makers.flatMap { it.models }.flatMap { it.variants }
 
@@ -104,22 +100,6 @@ class VehicleCatalogTest {
         assertEquals("", variant(null).cubicCapacityText())
     }
 
-    @Test
-    fun `repository reads the catalog only once`() = runTest {
-        var reads = 0
-        val repository = VehicleCatalogRepository(StandardTestDispatcher(testScheduler)) {
-            reads++
-            bundledCatalogJson()
-        }
-
-        val first = repository.catalog()
-        val second = repository.catalog()
-
-        assertEquals(1, reads)
-        assertSame(first, second)
-        assertNotNull(first.makers.firstOrNull())
-    }
-
     private fun assertUnique(names: List<String>) = assertEquals(names.toString(), names.size, names.toSet().size)
 
     private fun variant(cc: Double?) = VehicleVariant(
@@ -134,6 +114,3 @@ class VehicleCatalogTest {
         bodyType = BodyType.Scooter,
     )
 }
-
-/** Unit tests run from the module directory, so the asset can be read straight from source. */
-internal fun bundledCatalogJson(): String = File("src/main/assets/vehicle_models.json").readText()

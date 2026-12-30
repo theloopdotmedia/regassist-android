@@ -9,7 +9,7 @@ class Form20ValidatorTest {
 
     private val valid = validForm
 
-    private fun errorFor(form: Form20, field: Form20Field) = Form20Validator.validate(form, TODAY)[field]
+    private fun errorFor(form: Form20, field: Form20Field) = Form20Validator.validate(form, REQUIRED, TODAY)[field]
 
     private fun assertError(expected: FieldError?, form: Form20, field: Form20Field) =
         assertEquals(field.name, expected, errorFor(form, field))
@@ -25,12 +25,12 @@ class Form20ValidatorTest {
 
     @Test
     fun `valid form has no errors`() {
-        assertTrue(Form20Validator.validate(valid, TODAY).isEmpty())
+        assertTrue(Form20Validator.validate(valid, REQUIRED, TODAY).isEmpty())
     }
 
     @Test
     fun `empty form reports every required field`() {
-        val errors = Form20Validator.validate(Form20(), TODAY)
+        val errors = Form20Validator.validate(Form20(), REQUIRED, TODAY)
         val expected = setOf(
             Form20Field.FullName, Form20Field.RelationType, Form20Field.RelationName, Form20Field.Age,
             Form20Field.PermanentLine1, Form20Field.PermanentCity, Form20Field.PermanentDistrict,
@@ -520,6 +520,42 @@ class Form20ValidatorTest {
     fun `financier pin code must be 6 digits`() {
         val form = finance { copy(financierAddress = financierAddress.copy(pinCode = "4110")) }
         assertError(FieldError.InvalidFormat, form, Form20Field.FinancierPinCode)
+    }
+
+    // Required flags from the config
+
+    @Test
+    fun `a field the config makes optional may be left empty`() {
+        val errors = Form20Validator.validate(Form20(), REQUIRED - Form20Field.Mobile, TODAY)
+        assertNull(errors[Form20Field.Mobile])
+    }
+
+    @Test
+    fun `an optional field is still checked when filled in`() {
+        val form = owner { copy(mobile = "12345") }
+        val errors = Form20Validator.validate(form, REQUIRED - Form20Field.Mobile, TODAY)
+        assertEquals(FieldError.InvalidFormat, errors[Form20Field.Mobile])
+    }
+
+    @Test
+    fun `a field the config makes required must be filled in`() {
+        val form = owner { copy(pan = "") }
+        assertEquals(FieldError.Required, Form20Validator.validate(form, REQUIRED + Form20Field.Pan, TODAY)[Form20Field.Pan])
+    }
+
+    @Test
+    fun `a required field that doesn't apply isn't asked for`() {
+        val form = owner { copy(bornOutsideIndia = false, migratedOn = null) }
+        assertNull(Form20Validator.validate(form, REQUIRED + Form20Field.MigratedOn, TODAY)[Form20Field.MigratedOn])
+    }
+
+    @Test
+    fun `a started temporary address needs the parts the permanent address requires`() {
+        val form = owner { copy(temporarySameAsPermanent = false, temporaryAddress = Address(line1 = "Flat 4")) }
+        val required = REQUIRED + Form20Field.PermanentLine2 - Form20Field.PermanentDistrict
+        val errors = Form20Validator.validate(form, required, TODAY)
+        assertEquals(FieldError.Required, errors[Form20Field.TemporaryLine2])
+        assertNull(errors[Form20Field.TemporaryDistrict])
     }
 
     // Shared rules

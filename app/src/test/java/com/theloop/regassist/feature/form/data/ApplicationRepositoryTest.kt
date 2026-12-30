@@ -1,9 +1,11 @@
 package com.theloop.regassist.feature.form.data
 
 import com.theloop.regassist.feature.form.domain.ApplicationStatus
+import com.theloop.regassist.feature.form.domain.FinanceInsuranceStep
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.OwnerDetails
+import com.theloop.regassist.feature.form.domain.OwnerStep
 import com.theloop.regassist.feature.form.domain.validForm
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -19,17 +21,17 @@ class ApplicationRepositoryTest {
 
     @Test
     fun `a saved form reads back unchanged`() = runTest {
-        val id = repository.save(null, validForm, FormStep.FinanceInsurance)
+        val id = repository.save(null, validForm, FinanceInsuranceStep)
 
         val saved = repository.get(id)!!
 
         assertEquals(validForm, saved.form)
-        assertEquals(FormStep.FinanceInsurance, saved.step)
+        assertEquals(FinanceInsuranceStep, saved.step)
     }
 
     @Test
     fun `a new application waits for documents, recorded as its first status`() = runTest {
-        val id = repository.save(null, validForm, FormStep.Owner)
+        val id = repository.save(null, validForm, OwnerStep)
 
         val saved = repository.get(id)!!
 
@@ -39,7 +41,7 @@ class ApplicationRepositoryTest {
 
     @Test
     fun `saving with an id updates that form and keeps its status`() = runTest {
-        val id = repository.save(null, Form20(), FormStep.Owner)
+        val id = repository.save(null, Form20(), OwnerStep)
         repository.setStatus(id, ApplicationStatus.InReview)
         now = 200
 
@@ -92,9 +94,9 @@ class ApplicationRepositoryTest {
     }
 
     @Test
-    fun `an unknown stored step opens on the first step`() = runTest {
+    fun `keeps the stored step key for the form to match against the config`() = runTest {
         val id = dao.create(ApplicationEntity(form = "{}", step = "Removed", status = "InReview", updatedAt = 0))
-        assertEquals(FormStep.Owner, repository.get(id)!!.step)
+        assertEquals(FormStep("Removed"), repository.get(id)!!.step)
     }
 
     @Test

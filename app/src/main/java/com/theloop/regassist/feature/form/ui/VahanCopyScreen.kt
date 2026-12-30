@@ -49,8 +49,9 @@ import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.core.ui.theme.statusColors
 import com.theloop.regassist.feature.form.domain.Form20
 import com.theloop.regassist.feature.form.domain.Form20Field
-import com.theloop.regassist.feature.form.domain.VahanEntryOrder
+import com.theloop.regassist.feature.form.domain.Form20Layout
 import com.theloop.regassist.feature.form.domain.outputValue
+import com.theloop.regassist.feature.form.domain.vahanEntryOrder
 import kotlinx.coroutines.launch
 
 /**
@@ -58,20 +59,18 @@ import kotlinx.coroutines.launch
  * Copied rows are ticked so the user can see where they are.
  */
 @Composable
-internal fun VahanCopyScreen(form: Form20, onClose: () -> Unit) {
+internal fun VahanCopyScreen(layout: Form20Layout, form: Form20, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    val rows = VahanEntryOrder.mapNotNull { field -> form.outputValue(field)?.let { field to it } }
+    val rows = layout.vahanEntryOrder().mapNotNull { field -> form.outputValue(field)?.let { field to it } }
     var copied by rememberSaveable { mutableStateOf(emptySet<Form20Field>()) }
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.vahan_copied)
-    val labels = rows.associate { (field, _) -> field to field.fullLabel() }
-    // The official item number, for matching rows against the paper form.
-    val captions = rows.associate { (field, _) ->
-        field to (field.item?.let { stringResource(R.string.item_label, it, labels.getValue(field)) } ?: labels.getValue(field))
-    }
+    val labels = rows.associate { (field, _) -> field to layout.spec(field).label }
+    // With the official item number, for matching rows against the paper form.
+    val captions = rows.associate { (field, _) -> field to layout.spec(field).caption() }
 
     VahanCopyContent(
         rows = rows,

@@ -17,6 +17,8 @@ enum class FieldError {
 
 object Form20Validator {
 
+    private val InsurancePeriod = setOf(Form20Field.InsuranceValidFrom, Form20Field.InsuranceValidTo)
+
     const val CHASSIS_LENGTH = 17
     const val MOBILE_LENGTH = 10
     const val PIN_CODE_LENGTH = 6
@@ -38,82 +40,78 @@ object Form20Validator {
     private val monthYearFormat = DateTimeFormatter.ofPattern("MM/uuuu")
 
     /**
-     * Validates the normalized form as of [today], skipping fields that don't apply.
+     * Validates the normalized form as of [today], skipping fields that don't apply. An empty
+     * field is an error when the config marks it [required], or when a rule below asks for it
+     * because a related field was filled in. A filled field must have the right format.
      * An empty map means the form is valid.
      */
-    fun validate(form: Form20, today: LocalDate = LocalDate.now()): Map<Form20Field, FieldError> {
+    fun validate(
+        form: Form20,
+        required: Set<Form20Field>,
+        today: LocalDate = LocalDate.now(),
+    ): Map<Form20Field, FieldError> {
         val f = form.normalized()
-        val owner = f.owner
-        val vehicle = f.vehicle
-        val insurance = f.insurance
-        return buildMap {
-            fun add(field: Form20Field, error: FieldError?) {
-                if (error != null && f.applies(field)) put(field, error)
+        val alsoRequired = f.requiredByOtherFields(required)
+        return Form20Field.entries.filter { f.applies(it) }.mapNotNull { field ->
+            val error = if (f.isEmpty(field, today)) {
+                FieldError.Required.takeIf { field in required || field in alsoRequired }
+            } else {
+                f.formatError(field, today)
             }
-            fun addAddress(kind: AddressKind) =
-                addressErrors(f.address(kind)).forEach { (part, error) -> add(kind.fields.getValue(part), error) }
+            error?.let { field to it }
+        }.toMap()
+    }
 
-            // Owner, items 1 to 9B
-            add(Form20Field.FullName, nameError(owner.fullName))
-            add(Form20Field.RelationType, FieldError.Required.takeIf { owner.relationType == null })
-            add(Form20Field.RelationName, nameError(owner.relationName))
-            add(Form20Field.DateOfBirth, owner.dateOfBirth?.let { pastDateError(it, today) })
+    // The age is worked out from a date of birth, but a typed one that isn't a number still counts as filled in.
+    private fun Form20.isEmpty(field: Form20Field, today: LocalDate): Boolean =
+        if (field == Form20Field.Age) owner.dateOfBirth == null && owner.age.isEmpty()
+        else printedValue(field, today) == null
+
+    /** Optional fields that become required once something related is filled in. */
+    private fun Form20.requiredByOtherFields(required: Set<Form20Field>): Set<Form20Field> = buildSet {
+        // A separate temporary address is optional, but once started it needs what the permanent one does.
+        if (!owner.temporaryAddress.isBlank()) {
+            AddressPart.entries.forEach { part ->
+                if (AddressKind.Permanent.fields.getValue(part) in required) add(AddressKind.Temporary.fields.getValue(part))
+            }
+        }
+        // The nominee is optional, but a name needs a relationship and the other way round.
+        if (owner.nomineeName.isNotEmpty() || owner.nomineeRelationship.isNotEmpty()) {
+            add(Form20Field.NomineeName)
+            add(Form20Field.NomineeRelationship)
+        }
+        // The fee is optional, but an amount needs its date and the other way round.
+        if (fee.feePaid.isNotEmpty() || fee.feeDate != null) {
+            add(Form20Field.FeePaid)
+            add(Form20Field.FeeDate)
+        }
+    }
+
+    /** What's wrong with [field]'s value, which isn't empty, or null if nothing. */
+    private fun Form20.formatError(field: Form20Field, today: LocalDate): FieldError? {
+        if (field.addressPart()?.second == AddressPart.PinCode) {
+            return text(field).patternError(pinCodePattern, FieldError.InvalidFormat)
+        }
+        // Insurance can start in the future; every other date has already happened.
+        if (field in DateFields && field !in InsurancePeriod) return pastDateError(date(field)!!, today)
+        return when (field) {
+            Form20Field.FullName, Form20Field.RelationName,
+            Form20Field.NomineeName, Form20Field.NomineeRelationship,
+            -> nameError(text(field))
             // With a date of birth the age is worked out, so there's nothing typed to check.
-            add(Form20Field.Age, if (owner.dateOfBirth == null) ageError(owner.age) else null)
-            addAddress(AddressKind.Permanent)
-            // A separate temporary address is optional, but once started it must be complete.
-            if (!owner.temporaryAddress.isBlank()) addAddress(AddressKind.Temporary)
-            add(Form20Field.DurationOfStay, owner.durationOfStay.requiredError())
-            add(Form20Field.Mobile, owner.mobile.patternError(mobilePattern, FieldError.InvalidFormat))
-            add(Form20Field.Pan, panError(owner.pan))
-            add(Form20Field.PlaceOfBirth, owner.placeOfBirth.requiredError())
-            add(Form20Field.MigratedOn, requiredPastDateError(owner.migratedOn, today))
-            // The nominee is optional, but a name needs a relationship and the other way round.
-            if (owner.nomineeName.isNotEmpty() || owner.nomineeRelationship.isNotEmpty()) {
-                add(Form20Field.NomineeName, nameError(owner.nomineeName))
-                add(Form20Field.NomineeRelationship, nameError(owner.nomineeRelationship))
-            }
-
-            // Purchase
-            add(Form20Field.InvoiceNumber, f.purchase.invoiceNumber.requiredError())
-            add(Form20Field.InvoiceDate, requiredPastDateError(f.purchase.invoiceDate, today))
-
-            // Vehicle, items 12 to 28
-            add(Form20Field.VehicleClass, FieldError.Required.takeIf { vehicle.vehicleClass == null })
-            add(Form20Field.BodyType, FieldError.Required.takeIf { vehicle.bodyType == null })
-            add(Form20Field.VehicleType, vehicle.vehicleType.requiredError())
-            add(Form20Field.Maker, vehicle.maker.requiredError())
-            add(Form20Field.Model, vehicle.model.requiredError())
-            add(Form20Field.Variant, vehicle.variant.requiredError())
-            add(Form20Field.MonthYearOfManufacture, monthYearError(vehicle.monthYearOfManufacture, today))
-            add(Form20Field.Cylinders, positiveWholeNumberError(vehicle.cylinders))
-            add(Form20Field.Horsepower, positiveDecimalError(vehicle.horsepower))
-            add(Form20Field.CubicCapacity, positiveDecimalError(vehicle.cubicCapacity))
-            add(Form20Field.MakersClassificationOrWheelbase, vehicle.makersClassificationOrWheelbase.requiredError())
-            add(Form20Field.ChassisNumber, chassisError(vehicle.chassisNumber))
-            add(Form20Field.EngineOrMotorNumber, engineError(vehicle.engineOrMotorNumber))
-            add(Form20Field.SeatingCapacity, positiveWholeNumberError(vehicle.seatingCapacity))
-            add(Form20Field.FuelType, FieldError.Required.takeIf { vehicle.fuelType == null })
-            add(Form20Field.UnladenWeight, positiveWholeNumberError(vehicle.unladenWeight))
-            add(Form20Field.PreviousRegistration, registrationError(vehicle.previousRegistration))
-            add(Form20Field.Colour, vehicle.colour.requiredError())
-
-            // Insurance and fee, items 37 to 39
-            add(Form20Field.InsuranceNumber, insurance.certificateOrCoverNoteNumber.requiredError())
-            add(Form20Field.InsuranceDate, requiredPastDateError(insurance.date, today))
-            add(Form20Field.InsuranceCompany, insurance.companyName.requiredError())
-            add(Form20Field.InsuranceValidFrom, FieldError.Required.takeIf { insurance.validFrom == null })
-            add(Form20Field.InsuranceValidTo, validToError(insurance.validFrom, insurance.validTo))
-            add(Form20Field.ExemptionOrderReference, insurance.exemptionOrderReference.requiredError())
-            // The fee is optional, but an amount needs its date and the other way round.
-            if (f.fee.feePaid.isNotEmpty() || f.fee.feeDate != null) {
-                add(Form20Field.FeePaid, positiveDecimalError(f.fee.feePaid))
-                add(Form20Field.FeeDate, requiredPastDateError(f.fee.feeDate, today))
-            }
-
-            // Finance note
-            add(Form20Field.FinancierName, f.finance.financierName.requiredError())
-            addAddress(AddressKind.Financier)
+            Form20Field.Age -> if (owner.dateOfBirth == null) ageError(owner.age) else null
+            Form20Field.Mobile -> owner.mobile.patternError(mobilePattern, FieldError.InvalidFormat)
+            Form20Field.Pan -> panError(owner.pan)
+            Form20Field.MonthYearOfManufacture -> monthYearError(vehicle.monthYearOfManufacture, today)
+            Form20Field.Cylinders, Form20Field.SeatingCapacity, Form20Field.UnladenWeight,
+            -> positiveWholeNumberError(text(field))
+            Form20Field.Horsepower, Form20Field.CubicCapacity, Form20Field.FeePaid,
+            -> positiveDecimalError(text(field))
+            Form20Field.ChassisNumber -> chassisError(vehicle.chassisNumber)
+            Form20Field.EngineOrMotorNumber -> engineError(vehicle.engineOrMotorNumber)
+            Form20Field.PreviousRegistration -> registrationError(vehicle.previousRegistration)
+            Form20Field.InsuranceValidTo -> validToError(insurance.validFrom, insurance.validTo!!)
+            else -> null
         }
     }
 
@@ -151,16 +149,14 @@ object Form20Validator {
         value.patternError(wholeNumberPattern, FieldError.InvalidFormat)
             ?: FieldError.InvalidFormat.takeUnless { value.toInt() in 1..MAX_AGE }
 
-    // Optional, but checked when given.
     private fun panError(value: String): FieldError? = when {
-        value.isEmpty() -> null
         value.length != PAN_LENGTH -> FieldError.WrongLength
         !panPattern.matches(value) -> FieldError.InvalidFormat
         else -> null
     }
 
     private fun registrationError(value: String): FieldError? =
-        if (value.isEmpty()) null else FieldError.InvalidCharacters.takeUnless { registrationPattern.matches(value) }
+        FieldError.InvalidCharacters.takeUnless { registrationPattern.matches(value) }
 
     private fun positiveWholeNumberError(value: String): FieldError? =
         value.patternError(wholeNumberPattern, FieldError.InvalidFormat)
@@ -185,14 +181,8 @@ object Form20Validator {
     private fun pastDateError(date: LocalDate, today: LocalDate): FieldError? =
         FieldError.InFuture.takeIf { date > today }
 
-    private fun requiredPastDateError(date: LocalDate?, today: LocalDate): FieldError? =
-        if (date == null) FieldError.Required else pastDateError(date, today)
-
-    private fun validToError(from: LocalDate?, to: LocalDate?): FieldError? = when {
-        to == null -> FieldError.Required
-        from != null && to <= from -> FieldError.NotAfterStart
-        else -> null
-    }
+    private fun validToError(from: LocalDate?, to: LocalDate): FieldError? =
+        FieldError.NotAfterStart.takeIf { from != null && to <= from }
 
     /** Required, then must match [pattern], else [error]. */
     private fun String.patternError(pattern: Regex, error: FieldError): FieldError? =

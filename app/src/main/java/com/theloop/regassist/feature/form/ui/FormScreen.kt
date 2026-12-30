@@ -48,6 +48,7 @@ import com.theloop.regassist.core.ui.theme.Motion
 import com.theloop.regassist.core.ui.theme.Spacing
 import com.theloop.regassist.feature.form.domain.Form20Field
 import com.theloop.regassist.feature.form.domain.FormStep
+import com.theloop.regassist.feature.form.domain.FormSwitch
 import com.theloop.regassist.feature.form.domain.bestScanMatch
 import com.theloop.regassist.feature.form.share.exportForm20Pdf
 import com.theloop.regassist.feature.form.share.shareForm20Pdf
@@ -62,7 +63,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
     val focus = remember { FormFocus() }
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = state.step != FormStep.Owner, onBack = viewModel::onBack)
+    BackHandler(enabled = state.stepIndex > 0, onBack = viewModel::onBack)
 
     LaunchedEffect(state.isClosed) {
         if (state.isClosed) onClose()
@@ -92,17 +93,27 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
             onBlur = viewModel::onFieldBlur,
         )
     }
-    val vehicleActions = remember {
-        VehicleActions(
-            onMakerSelect = viewModel::onMakerSelect,
-            onModelSelect = viewModel::onModelSelect,
-            onVariantSelect = viewModel::onVariantSelect,
-            onEditSpecs = viewModel::onEditSpecs,
+    val actions = remember {
+        FormActions(
+            onRelationTypeChange = viewModel::onRelationTypeChange,
+            onOwnershipTypeChange = viewModel::onOwnershipTypeChange,
             onVehicleClassChange = viewModel::onVehicleClassChange,
             onBodyTypeChange = viewModel::onBodyTypeChange,
             onFuelTypeChange = viewModel::onFuelTypeChange,
             onVehicleStatusChange = viewModel::onVehicleStatusChange,
+            onFinanceTypeChange = viewModel::onFinanceTypeChange,
+            onMakerSelect = viewModel::onMakerSelect,
+            onModelSelect = viewModel::onModelSelect,
+            onVariantSelect = viewModel::onVariantSelect,
+            onEditSpecs = viewModel::onEditSpecs,
             onScan = viewModel::onScan,
+            onSwitchChange = { switch, on ->
+                when (switch) {
+                    FormSwitch.TemporarySameAsPermanent -> viewModel.onSameAddressChange(on)
+                    FormSwitch.BornOutsideIndia -> viewModel.onBornOutsideIndiaChange(on)
+                    FormSwitch.InsuranceExempted -> viewModel.onInsuranceExemptedChange(on)
+                }
+            },
         )
     }
     // A buzz tells the user something needs fixing before they can go on.
@@ -117,7 +128,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
         scope.launch {
             isSharing = true
             try {
-                shareForm20Pdf(context, exportForm20Pdf(context, state.form, state.dealer))
+                shareForm20Pdf(context, exportForm20Pdf(context, state.layout, state.form, state.dealer))
                 viewModel.onFormGenerated()
             } catch (e: CancellationException) {
                 throw e
@@ -143,8 +154,8 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
                     verticalAlignment = Alignment.Top,
                 ) {
                     StepProgressBar(
-                        steps = FormStep.entries.map { stringResource(it.label) },
-                        currentStep = state.step.ordinal,
+                        steps = state.layout.sections.map { it.label } + stringResource(R.string.step_review),
+                        currentStep = state.stepIndex,
                         modifier = Modifier
                             .weight(1f)
                             .padding(top = Spacing.sm),
@@ -162,7 +173,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
                         .padding(Spacing.md),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
-                    if (state.step != FormStep.Owner) {
+                    if (state.stepIndex > 0) {
                         SecondaryButton(
                             text = stringResource(R.string.action_back),
                             onClick = viewModel::onBack,
@@ -196,7 +207,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
                 targetState = state.step,
                 modifier = Modifier.padding(padding),
                 transitionSpec = {
-                    val forward = targetState > initialState
+                    val forward = state.layout.steps.indexOf(targetState) > state.layout.steps.indexOf(initialState)
                     Motion.enter(forward) togetherWith Motion.exit(forward)
                 },
                 label = "step",
@@ -208,29 +219,19 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
                         .padding(horizontal = Spacing.md),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    when (step) {
-                        FormStep.Owner -> OwnerStep(
-                            form = state.form,
-                            context = fieldContext,
-                            onRelationTypeChange = viewModel::onRelationTypeChange,
-                            onOwnershipTypeChange = viewModel::onOwnershipTypeChange,
-                            onBornOutsideIndiaChange = viewModel::onBornOutsideIndiaChange,
-                        )
-                        FormStep.Address -> AddressStep(state.form, fieldContext, viewModel::onSameAddressChange)
-                        FormStep.Vehicle -> VehicleStep(
+                    val section = state.layout.section(step)
+                    if (section != null) {
+                        SectionStep(
+                            section = section,
                             form = state.form,
                             catalog = state.catalog,
                             isEditingSpecs = state.isEditingSpecs,
                             context = fieldContext,
-                            actions = vehicleActions,
+                            actions = actions,
                         )
-                        FormStep.FinanceInsurance -> FinanceInsuranceStep(
-                            form = state.form,
-                            context = fieldContext,
-                            onFinanceTypeChange = viewModel::onFinanceTypeChange,
-                            onInsuranceExemptedChange = viewModel::onInsuranceExemptedChange,
-                        )
-                        FormStep.Review -> ReviewStep(
+                    } else {
+                        ReviewStep(
+                            layout = state.layout,
                             form = state.form,
                             status = state.status,
                             dealer = state.dealer,
@@ -247,7 +248,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
                 // Runs inside the step's own content, so the target field is composed before it's focused.
                 val target = state.focusField
                 LaunchedEffect(target) {
-                    if (target != null && target in step.fields) {
+                    if (target != null && target in state.layout.fields(step)) {
                         focus.focus(target)
                         viewModel.onFocusHandled()
                     }
@@ -255,7 +256,7 @@ fun FormScreen(onClose: () -> Unit, onOpenSettings: () -> Unit, viewModel: FormV
             }
         }
         AnimatedVisibility(visible = showVahanCopy, enter = Motion.overlayEnter, exit = Motion.overlayExit) {
-            VahanCopyScreen(form = state.form, onClose = { showVahanCopy = false })
+            VahanCopyScreen(layout = state.layout, form = state.form, onClose = { showVahanCopy = false })
         }
         // Over the form, so it keeps its place while the camera is open. AnimatedContent keeps the
         // last field while the scanner animates away.

@@ -1,5 +1,6 @@
 package com.theloop.regassist.core.data
 
+import android.app.Application
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
@@ -11,7 +12,6 @@ import com.theloop.regassist.feature.form.domain.BodyType
 import com.theloop.regassist.feature.form.domain.FinanceDetails
 import com.theloop.regassist.feature.form.domain.FinanceType
 import com.theloop.regassist.feature.form.domain.Form20
-import com.theloop.regassist.feature.form.domain.FormStep
 import com.theloop.regassist.feature.form.domain.FuelType
 import com.theloop.regassist.feature.form.domain.InsuranceDetails
 import com.theloop.regassist.feature.form.domain.OwnerDetails
@@ -25,12 +25,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.theloop.regassist.feature.form.data.ApplicationRepository
 
 /** Runs the real migration on a version 3 database and checks Room accepts the result. */
 @RunWith(RobolectricTestRunner::class)
+// A plain Application, so the app's own start-up (scheduling config checks) doesn't run.
+@Config(application = Application::class)
 class Migration3To4Test {
 
     @get:Rule
@@ -77,7 +80,7 @@ class Migration3To4Test {
         migrate().query("SELECT * FROM applications").use { row ->
             assertTrue(row.moveToFirst())
             assertEquals(7, row.getLong(row.getColumnIndexOrThrow("id")))
-            assertEquals(FormStep.Vehicle.name, row.getString(row.getColumnIndexOrThrow("step")))
+            assertEquals("Vehicle", row.getString(row.getColumnIndexOrThrow("step")))
             assertEquals(42, row.getLong(row.getColumnIndexOrThrow("updatedAt")))
             assertEquals(
                 Form20(
