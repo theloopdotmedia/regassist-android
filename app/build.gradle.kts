@@ -7,8 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val configBaseUrl = "https://raw.githubusercontent.com/theloopdotmedia/regassist-android/main/config"
-
 android {
     namespace = "com.theloop.regassist"
     compileSdk {
@@ -21,15 +19,17 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+
+        // Where the app checks for new form and document rules; see ConfigRepository.
+        buildConfigField(
+            "String",
+            "CONFIG_URL",
+            "\"https://raw.githubusercontent.com/theloopdotmedia/regassist-android/main/config/config.json\"",
+        )
     }
 
     buildTypes {
-        // Where the app checks for new form and document rules; see ConfigRepository.
-        debug {
-            buildConfigField("String", "CONFIG_URL", "\"$configBaseUrl/config-debug.json\"")
-        }
         release {
-            buildConfigField("String", "CONFIG_URL", "\"$configBaseUrl/config.json\"")
             optimization {
                 enable = true
             }
